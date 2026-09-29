@@ -21,7 +21,7 @@ func save_game(game_manager) -> bool:
 	)
 
 	var data: Dictionary = {
-		"maze_id": game_manager.current_maze_id,
+		"maze_id": game_manager.get_current_maze_id(),
 
 		"player_x": player_position.x,
 		"player_y": player_position.y,
@@ -77,3 +77,13 @@ func load_game() -> Dictionary:
 		return data as Dictionary
 
 	return {}
+	
+func delete_save() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return true
+
+	var error: Error = DirAccess.remove_absolute(
+		ProjectSettings.globalize_path(SAVE_PATH)
+	)
+
+	return error == OK

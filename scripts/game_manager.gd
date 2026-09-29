@@ -1,7 +1,13 @@
 extends Node
 
+
 signal state_changed
 signal game_finished
+
+
+# =========================
+# 기본 시스템
+# =========================
 
 var maze_manager = preload(
 	"res://scripts/maze_manager.gd"
@@ -35,27 +41,45 @@ var save_manager = preload(
 	"res://scripts/save_manager.gd"
 ).new()
 
-var current_maze_id := "maze_01"
-var current_maze_path := "res://maps/maze_01.txt"
+var state_manager = preload(
+	"res://scripts/game_state_manager.gd"
+).new()
 
-var maze_paths: Dictionary = {
-	"maze_01": "res://maps/maze_01.txt",
-	"maze_02": "res://maps/maze_02.txt",
-	"maze_03": "res://maps/maze_03.txt"
-}
+var cell_event_manager = preload(
+	"res://scripts/cell_event_manager.gd"
+).new()
 
-var maze_order: Array[String] = [
-	"maze_01",
-	"maze_02",
-	"maze_03"
-]
+var auto_solver_manager = preload(
+	"res://scripts/auto_solver_manager.gd"
+).new()
 
 
-var best_record := -1
-var message := ""
-var is_finished := false
+# =========================
+# 분리된 관리 시스템
+# =========================
 
-var bfs_path: Array[Vector2i] = []
+var maze_registry = preload(
+	"res://scripts/maze_registry.gd"
+).new()
+
+var session_manager = preload(
+	"res://scripts/game_session_manager.gd"
+).new()
+
+var result_manager = preload(
+	"res://scripts/game_result_manager.gd"
+).new()
+
+var player_action_manager = preload(
+	"res://scripts/player_action_manager.gd"
+).new()
+
+
+# =========================
+# 현재 게임 데이터
+# =========================
+
+var best_record: int = -1
 
 
 func _ready() -> void:
@@ -63,59 +87,75 @@ func _ready() -> void:
 	add_child(player_controller)
 	add_child(record_manager)
 	add_child(bfs_solver)
+
 	add_child(key_door_manager)
 	add_child(trap_manager)
+
 	add_child(timer_manager)
 	add_child(save_manager)
-	
-	player_controller.setup(
-	maze_manager,
-	key_door_manager
-)
 
-	timer_manager.time_changed.connect(_on_time_changed)
-	timer_manager.time_up.connect(_on_time_up)
+	add_child(state_manager)
+	add_child(cell_event_manager)
+	add_child(auto_solver_manager)
+
+	add_child(maze_registry)
+	add_child(session_manager)
+	add_child(result_manager)
+	add_child(player_action_manager)
+
+
+	player_controller.setup(
+		maze_manager,
+		key_door_manager
+	)
+
+
+	timer_manager.time_changed.connect(
+		_on_time_changed
+	)
+
+	timer_manager.time_up.connect(
+		_on_time_up
+	)
+
 
 # =========================
 # 게임 시작
 # =========================
 
 func start_game() -> void:
-	is_finished = false
-	message = ""
-
-	key_door_manager.reset()
-	timer_manager.start_timer(60)
-	
-	current_maze_path = maze_paths[current_maze_id]
-
-	var success: bool = maze_manager.load_maze(
-		current_maze_path
+	session_manager.start_new_game(
+		self
 	)
 
-	if not success:
-		message = "미로를 불러올 수 없습니다."
-		state_changed.emit()
-		return
+	state_changed.emit()
 
-	player_controller.reset(
-		maze_manager.start_position
-	)
 
-	best_record = record_manager.load_best_record(
-		current_maze_id
-	)
+# =========================
+# 이어하기
+# =========================
 
-	# BFS 경로 계산
-	bfs_path = bfs_solver.find_path(maze_manager)
-
-	print("BFS 경로: ", bfs_path)
-
-	if not bfs_path.is_empty():
-		print(
-			"BFS 최소 이동 횟수: ",
-			bfs_path.size() - 1
+func continue_game() -> bool:
+	var success: bool = (
+		session_manager.continue_game(
+			self
 		)
+	)
+
+	if success:
+		state_changed.emit()
+
+	return success
+
+
+# =========================
+# 저장
+# =========================
+
+func save_current_game() -> void:
+	session_manager.save_current_game(
+		self
+	)
 
 	state_changed.emit()
 
@@ -124,146 +164,123 @@ func start_game() -> void:
 # 플레이어 이동
 # =========================
 
-func move_player(direction: Vector2i) -> void:
-	if is_finished:
+func move_player(
+	direction: Vector2i
+) -> void:
+
+	var changed: bool = (
+		player_action_manager.move_player(
+			self,
+			direction
+		)
+	)
+
+	if not changed:
 		return
 
-	var moved: bool = player_controller.try_move(
-		direction
-	)
 
-	if not moved:
-		var next_position: Vector2i = (
-			player_controller.player_position
-			+ direction
-		)
-
-		if maze_manager.get_cell(next_position) == "D":
-			message = "문이 잠겨 있습니다. 열쇠가 필요합니다."
-			state_changed.emit()
-
+	if check_exit():
 		return
 
-	var current_cell: String = maze_manager.get_cell(
-		player_controller.player_position
-	)
-
-	# 열쇠 / 문 처리
-	var event_message: String = (
-		key_door_manager.process_cell(current_cell)
-	)
-
-	if event_message != "":
-		message = event_message
-
-	# 열쇠 획득 후 맵에서 제거
-	if current_cell == "K":
-		maze_manager.set_cell(
-			player_controller.player_position,
-			"."
-		)
-
-	# 이동 횟수 패널티 함정
-	if trap_manager.is_penalty_trap(current_cell):
-		message = trap_manager.apply_penalty_trap(
-			player_controller
-		)
-
-	# 시작 위치 복귀 함정
-	elif trap_manager.is_reset_trap(current_cell):
-		message = trap_manager.apply_reset_trap(
-			player_controller,
-			maze_manager.start_position
-		)
-
-	check_exit()
 
 	state_changed.emit()
 
 
-func check_exit() -> void:
-	if (
-		player_controller.player_position
-		!= maze_manager.exit_position
-	):
-		return
+# =========================
+# 출구
+# =========================
 
-	is_finished = true
-	timer_manager.stop_timer()
-	
-	var is_new_record: bool = (
-		record_manager.save_best_record(
-			current_maze_id,
-			player_controller.move_count
+func check_exit() -> bool:
+	var finished: bool = (
+		result_manager.check_exit(
+			self
 		)
 	)
 
-	if is_new_record:
-		best_record = player_controller.move_count
+	if finished:
+		game_finished.emit()
+		state_changed.emit()
 
-		message = (
-			"출구에 도착했습니다!"
-			+ "\n새로운 최고 기록입니다!"
-		)
-
-	else:
-		best_record = record_manager.load_best_record(
-			current_maze_id
-		)
-
-		message = "출구에 도착했습니다!"
-
-	game_finished.emit()
+	return finished
 
 
 # =========================
-# 미로 선택
+# 타이머
+# =========================
+
+func _on_time_changed() -> void:
+	state_changed.emit()
+
+
+func _on_time_up() -> void:
+	var finished: bool = (
+		result_manager.handle_time_up(
+			self
+		)
+	)
+
+	if finished:
+		game_finished.emit()
+
+	state_changed.emit()
+
+
+# =========================
+# BFS 자동 탐색
+# =========================
+
+func start_auto_solve() -> void:
+	auto_solver_manager.start_auto_solve(
+		self,
+		bfs_solver
+	)
+
+
+# =========================
+# 미로 관리
 # =========================
 
 func select_next_maze() -> void:
-	var index: int = maze_order.find(
-		current_maze_id
-	)
-
-	index += 1
-
-	if index >= maze_order.size():
-		index = 0
-
-	current_maze_id = maze_order[index]
-	current_maze_path = maze_paths[current_maze_id]
+	maze_registry.select_next_maze()
 
 
-func change_maze(maze_id: String) -> void:
-	if not maze_paths.has(maze_id):
+func change_maze(
+	maze_id: String
+) -> void:
+
+	if not maze_registry.select_maze(
+		maze_id
+	):
 		return
-
-	current_maze_id = maze_id
-	current_maze_path = maze_paths[maze_id]
 
 	start_game()
 
 
-# 향후 GUI 미로 / 자동 생성 미로 등록용
 func register_maze(
 	maze_id: String,
 	maze_path: String
 ) -> void:
 
-	maze_paths[maze_id] = maze_path
-
-	if not maze_order.has(maze_id):
-		maze_order.append(maze_id)
-
-
-# =========================
-# 정보 가져오기
-# =========================
-
-func get_best_record() -> int:
-	return record_manager.load_best_record(
-		current_maze_id
+	maze_registry.register_maze(
+		maze_id,
+		maze_path
 	)
+
+
+# =========================
+# 외부에서 사용할 정보
+# =========================
+
+func get_current_maze_id() -> String:
+	return maze_registry.get_current_id()
+
+
+func get_current_maze_path() -> String:
+	return maze_registry.get_current_path()
+
+
+func get_maze() -> Array:
+	return maze_manager.maze
 
 
 func get_player_position() -> Vector2i:
@@ -274,94 +291,37 @@ func get_move_count() -> int:
 	return player_controller.move_count
 
 
+func get_visited_path() -> Array[Vector2i]:
+	return player_controller.visited_path
+
+
+func get_remaining_time() -> int:
+	return timer_manager.remaining_time
+
+
+func get_has_key() -> bool:
+	return key_door_manager.has_key
+
+
+func get_current_best_record() -> int:
+	return best_record
+
+
+func get_best_record() -> int:
+	return record_manager.load_best_record(
+		maze_registry.get_current_id()
+	)
+
+
 func get_top_records() -> Array[int]:
 	return record_manager.load_top_records(
-		current_maze_id
+		maze_registry.get_current_id()
 	)
 
 
-func _on_time_changed() -> void:
-	state_changed.emit()
+func get_message() -> String:
+	return state_manager.message
 
 
-func _on_time_up() -> void:
-	if is_finished:
-		return
-
-	is_finished = true
-	message = "시간 초과! 게임에 실패했습니다."
-
-	state_changed.emit()
-
-
-func save_current_game() -> void:
-	var success: bool = save_manager.save_game(self)
-
-	if success:
-		message = "게임을 저장했습니다."
-	else:
-		message = "게임 저장에 실패했습니다."
-
-	state_changed.emit()
-	
-	
-func continue_game() -> bool:
-	var data: Dictionary = save_manager.load_game()
-
-	if data.is_empty():
-		return false
-
-	current_maze_id = str(data["maze_id"])
-
-	if not maze_paths.has(current_maze_id):
-		return false
-
-	current_maze_path = maze_paths[current_maze_id]
-
-	if not maze_manager.load_maze(current_maze_path):
-		return false
-
-	is_finished = false
-	message = "저장된 게임을 불러왔습니다."
-
-	player_controller.player_position = Vector2i(
-		int(data["player_x"]),
-		int(data["player_y"])
-	)
-
-	player_controller.move_count = int(
-		data["move_count"]
-	)
-
-	key_door_manager.has_key = bool(
-		data["has_key"]
-	)
-
-	player_controller.visited_path.clear()
-
-	for value in data["visited_path"]:
-		player_controller.visited_path.append(
-			Vector2i(
-				int(value["x"]),
-				int(value["y"])
-			)
-		)
-
-	# 열쇠를 이미 먹은 상태라면 맵의 K 제거
-	if key_door_manager.has_key:
-		for y in range(maze_manager.maze.size()):
-			for x in range(maze_manager.maze[y].size()):
-				if maze_manager.maze[y][x] == "K":
-					maze_manager.maze[y][x] = "."
-
-	best_record = record_manager.load_best_record(
-		current_maze_id
-	)
-
-	timer_manager.start_timer(
-		int(data["remaining_time"])
-	)
-
-	state_changed.emit()
-
-	return true
+func get_is_finished() -> bool:
+	return state_manager.is_finished

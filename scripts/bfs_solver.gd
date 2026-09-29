@@ -62,8 +62,11 @@ func find_path(
 				continue
 
 			var cell: String = maze_manager.get_cell(
-				next_position
-			)
+			next_position)	
+
+			# 함정 회피
+			if cell == "T" or cell == "R":
+				continue
 
 			var next_has_key: bool = current_has_key
 
@@ -98,3 +101,63 @@ func find_path(
 			})
 
 	return []
+	
+	
+func make_state_key(
+	position: Vector2i,
+	has_key: bool
+) -> String:
+
+	return (
+		str(position.x)
+		+ ","
+		+ str(position.y)
+		+ ","
+		+ str(has_key)
+	)
+	
+	
+func reconstruct_path(
+	parent: Dictionary,
+	end_position: Vector2i,
+	end_has_key: bool,
+	start_position: Vector2i,
+	start_has_key: bool
+) -> Array[Vector2i]:
+
+	var path: Array[Vector2i] = []
+
+	var current_position: Vector2i = end_position
+	var current_has_key: bool = end_has_key
+
+	var start_key: String = make_state_key(
+		start_position,
+		start_has_key
+	)
+
+	while true:
+		path.push_front(current_position)
+
+		var current_key: String = make_state_key(
+			current_position,
+			current_has_key
+		)
+
+		if current_key == start_key:
+			break
+
+		if not parent.has(current_key):
+			return []
+
+		var previous_key: String = parent[current_key]
+
+		var parts: PackedStringArray = previous_key.split(",")
+
+		current_position = Vector2i(
+			int(parts[0]),
+			int(parts[1])
+		)
+
+		current_has_key = parts[2] == "true"
+
+	return path

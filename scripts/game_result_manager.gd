@@ -1,0 +1,61 @@
+extends Node
+
+
+func check_exit(game_manager) -> bool:
+	if (
+		game_manager.player_controller.player_position
+		!= game_manager.maze_manager.exit_position
+	):
+		return false
+
+
+	game_manager.timer_manager.stop_timer()
+
+
+	var maze_id: String = (
+		game_manager.maze_registry.get_current_id()
+	)
+
+
+	var is_new_record: bool = (
+		game_manager.record_manager.save_best_record(
+			maze_id,
+			game_manager.player_controller.move_count
+		)
+	)
+
+
+	if is_new_record:
+		game_manager.best_record = (
+			game_manager.player_controller.move_count
+		)
+
+		game_manager.state_manager.finish_game(
+			"출구에 도착했습니다!"
+			+ "\n새로운 최고 기록입니다!"
+		)
+
+	else:
+		game_manager.best_record = (
+			game_manager.record_manager.load_best_record(
+				maze_id
+			)
+		)
+
+		game_manager.state_manager.finish_game(
+			"출구에 도착했습니다!"
+		)
+
+
+	return true
+
+
+func handle_time_up(game_manager) -> bool:
+	if game_manager.state_manager.is_finished:
+		return false
+
+	game_manager.state_manager.finish_game(
+		"시간 초과! 게임에 실패했습니다."
+	)
+
+	return true
