@@ -66,3 +66,13 @@ func get_cell(position: Vector2i) -> String:
 		return ""
 
 	return maze[position.y][position.x]
+	
+
+func set_cell(position: Vector2i, value: String) -> void:
+	if position.y < 0 or position.y >= maze.size():
+		return
+
+	if position.x < 0 or position.x >= maze[position.y].size():
+		return
+
+	maze[position.y][position.x] = value

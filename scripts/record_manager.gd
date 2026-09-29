@@ -26,13 +26,45 @@ func load_records() -> Dictionary:
 	return {}
 
 
-func load_best_record(maze_id: String) -> int:
+# 기존 기록 형식과 새 기록 형식을 모두 처리
+func normalize_records(value: Variant) -> Array[int]:
+	var result: Array[int] = []
+
+	# 기존 형식
+	# "maze_01": 18
+	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
+		result.append(int(value))
+
+	# 새 형식
+	# "maze_01": [18, 20, 25]
+	elif typeof(value) == TYPE_ARRAY:
+		for score in value:
+			result.append(int(score))
+
+	result.sort()
+
+	if result.size() > 3:
+		result.resize(3)
+
+	return result
+
+
+func load_top_records(maze_id: String) -> Array[int]:
 	var records: Dictionary = load_records()
 
 	if not records.has(maze_id):
+		return []
+
+	return normalize_records(records[maze_id])
+
+
+func load_best_record(maze_id: String) -> int:
+	var top_records: Array[int] = load_top_records(maze_id)
+
+	if top_records.is_empty():
 		return -1
 
-	return int(records[maze_id])
+	return top_records[0]
 
 
 func save_best_record(
@@ -42,25 +74,37 @@ func save_best_record(
 
 	var records: Dictionary = load_records()
 
-	var current_best := -1
+	var scores: Array[int] = []
 
 	if records.has(maze_id):
-		current_best = int(records[maze_id])
+		scores = normalize_records(records[maze_id])
 
-	if current_best == -1 or move_count < current_best:
-		records[maze_id] = move_count
+	var old_best := -1
 
-		var file: FileAccess = FileAccess.open(
-			SAVE_PATH,
-			FileAccess.WRITE
-		)
+	if not scores.is_empty():
+		old_best = scores[0]
 
-		if file == null:
-			return false
+	scores.append(move_count)
+	scores.sort()
 
-		file.store_string(JSON.stringify(records))
-		file.close()
+	if scores.size() > 3:
+		scores.resize(3)
 
-		return true
+	records[maze_id] = scores
 
-	return false
+	var file: FileAccess = FileAccess.open(
+		SAVE_PATH,
+		FileAccess.WRITE
+	)
+
+	if file == null:
+		return false
+
+	file.store_string(
+		JSON.stringify(records, "\t")
+	)
+
+	file.close()
+
+	# 기존 최고 기록보다 좋으면 true
+	return old_best == -1 or move_count < old_best

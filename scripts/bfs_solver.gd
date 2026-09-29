@@ -1,16 +1,28 @@
 extends Node
 
 
-func find_path(maze_manager) -> Array[Vector2i]:
-	var queue: Array[Vector2i] = []
+func find_path(
+	maze_manager,
+	start_position: Vector2i,
+	start_has_key: bool
+) -> Array[Vector2i]:
+
+	var queue: Array[Dictionary] = []
 	var visited: Dictionary = {}
 	var parent: Dictionary = {}
 
-	var start: Vector2i = maze_manager.start_position
-	var exit: Vector2i = maze_manager.exit_position
+	var start_state: Dictionary = {
+		"position": start_position,
+		"has_key": start_has_key
+	}
 
-	queue.append(start)
-	visited[start] = true
+	var start_key: String = make_state_key(
+		start_position,
+		start_has_key
+	)
+
+	queue.append(start_state)
+	visited[start_key] = true
 
 	var directions: Array[Vector2i] = [
 		Vector2i.UP,
@@ -20,43 +32,69 @@ func find_path(maze_manager) -> Array[Vector2i]:
 	]
 
 	while not queue.is_empty():
-		var current: Vector2i = queue.pop_front()
+		var current_state: Dictionary = queue.pop_front()
 
-		if current == exit:
+		var current_position: Vector2i = (
+			current_state["position"]
+		)
+
+		var current_has_key: bool = (
+			current_state["has_key"]
+		)
+
+		# 출구 도착
+		if current_position == maze_manager.exit_position:
 			return reconstruct_path(
 				parent,
-				start,
-				exit
+				current_position,
+				current_has_key,
+				start_position,
+				start_has_key
 			)
 
 		for direction in directions:
-			var next: Vector2i = current + direction
+			var next_position: Vector2i = (
+				current_position + direction
+			)
 
-			if maze_manager.is_walkable(next) and not visited.has(next):
-				visited[next] = true
-				parent[next] = current
-				queue.append(next)
+			# 벽 또는 맵 바깥
+			if not maze_manager.is_walkable(next_position):
+				continue
+
+			var cell: String = maze_manager.get_cell(
+				next_position
+			)
+
+			var next_has_key: bool = current_has_key
+
+			# 열쇠 획득
+			if cell == "K":
+				next_has_key = true
+
+			# 열쇠가 없으면 잠긴 문 통과 불가
+			if cell == "D" and not next_has_key:
+				continue
+
+			var next_key: String = make_state_key(
+				next_position,
+				next_has_key
+			)
+
+			if visited.has(next_key):
+				continue
+
+			visited[next_key] = true
+
+			var current_key: String = make_state_key(
+				current_position,
+				current_has_key
+			)
+
+			parent[next_key] = current_key
+
+			queue.append({
+				"position": next_position,
+				"has_key": next_has_key
+			})
 
 	return []
-
-
-func reconstruct_path(
-	parent: Dictionary,
-	start: Vector2i,
-	exit: Vector2i
-) -> Array[Vector2i]:
-
-	var path: Array[Vector2i] = []
-	var current: Vector2i = exit
-
-	while current != start:
-		path.push_front(current)
-
-		if not parent.has(current):
-			return []
-
-		current = parent[current]
-
-	path.push_front(start)
-
-	return path

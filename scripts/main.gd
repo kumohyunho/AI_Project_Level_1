@@ -100,6 +100,20 @@ func create_main_menu() -> void:
 		start_game
 	)
 
+	var continue_button := Button.new()
+
+	continue_button.text = "이어하기"
+
+	continue_button.pressed.connect(
+		continue_game
+	)
+
+	menu_container.add_child(
+		continue_button
+	)
+
+
+
 	menu_container.add_child(
 		start_button
 	)
@@ -121,7 +135,7 @@ func create_main_menu() -> void:
 	record_button.text = "최고 기록 확인"
 
 	record_button.pressed.connect(
-		update_menu_info
+	show_top_records
 	)
 
 	menu_container.add_child(
@@ -153,22 +167,10 @@ func show_menu() -> void:
 
 
 func update_menu_info() -> void:
-	var best_record: int = (
-		game_manager.get_best_record()
-	)
-
 	var text: String = (
-	"선택된 미로: "
-	+ str(game_manager.current_maze_id)
+		"선택된 미로: "
+		+ str(game_manager.current_maze_id)
 	)
-
-	if best_record == -1:
-		text += "\n최고 기록: 없음"
-	else:
-		text += (
-			"\n최고 기록: "
-			+ str(best_record)
-		)
 
 	menu_info_label.text = text
 
@@ -214,7 +216,11 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_ESCAPE:
 			show_menu()
 			return
-
+			
+		if event.keycode == KEY_F5:
+			game_manager.save_current_game()
+			return
+	
 		if (
 			game_manager.is_finished
 			and event.keycode == KEY_R
@@ -260,6 +266,11 @@ func update_game_display() -> void:
 			if position == player_position:
 				result += "P"
 
+			elif (
+				position in game_manager.player_controller.visited_path
+				and maze[y][x] == "."):
+				result += "*"
+
 			else:
 				result += maze[y][x]
 
@@ -273,6 +284,12 @@ func update_game_display() -> void:
 	result += (
 		"\n이동 횟수: "
 		+ str(game_manager.get_move_count())
+	)
+	
+	result += (
+	"\n남은 시간: "
+	+ str(game_manager.timer_manager.remaining_time)
+	+ "초"
 	)
 
 	if game_manager.best_record == -1:
@@ -295,3 +312,52 @@ func update_game_display() -> void:
 		result += "\nESC : 메인 메뉴"
 
 	maze_label.text = result
+	
+	
+	if game_manager.key_door_manager.has_key:
+		result += "\n열쇠: 보유"
+	else:
+		result += "\n열쇠: 없음"
+	
+	if not game_manager.is_finished:
+		result += "\nF5 : 게임 저장"
+
+func show_top_records() -> void:
+	var records: Array[int] = (
+		game_manager.get_top_records()
+	)
+
+	var text: String = (
+		game_manager.current_maze_id
+		+ " TOP 3\n"
+	)
+
+	if records.is_empty():
+		text += "\n기록이 없습니다."
+
+	else:
+		for i in range(records.size()):
+			text += (
+				"\n"
+				+ str(i + 1)
+				+ "위 : "
+				+ str(records[i])
+				+ "회"
+			)
+
+	menu_info_label.text = text
+	
+	
+func continue_game() -> void:
+	var success: bool = game_manager.continue_game()
+
+	if not success:
+		menu_info_label.text = "저장된 게임이 없습니다."
+		return
+
+	is_in_menu = false
+
+	menu_container.visible = false
+	maze_label.visible = true
+
+	update_game_display()
