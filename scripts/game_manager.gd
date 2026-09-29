@@ -53,11 +53,6 @@ var auto_solver_manager = preload(
 	"res://scripts/auto_solver_manager.gd"
 ).new()
 
-
-# =========================
-# 분리된 관리 시스템
-# =========================
-
 var maze_registry = preload(
 	"res://scripts/maze_registry.gd"
 ).new()
@@ -74,6 +69,9 @@ var player_action_manager = preload(
 	"res://scripts/player_action_manager.gd"
 ).new()
 
+var maze_creation_manager = preload(
+	"res://scripts/maze_creation_manager.gd"
+).new()
 
 # =========================
 # 현재 게임 데이터
@@ -102,7 +100,7 @@ func _ready() -> void:
 	add_child(session_manager)
 	add_child(result_manager)
 	add_child(player_action_manager)
-
+	add_child(maze_creation_manager)
 
 	player_controller.setup(
 		maze_manager,
@@ -118,6 +116,9 @@ func _ready() -> void:
 		_on_time_up
 	)
 
+	maze_creation_manager.setup(
+	maze_registry
+	)
 
 # =========================
 # 게임 시작
@@ -325,3 +326,25 @@ func get_message() -> String:
 
 func get_is_finished() -> bool:
 	return state_manager.is_finished
+	
+func validate_custom_maze(
+	file_name: String
+) -> Dictionary:
+
+	return (
+		maze_creation_manager.validate_custom_maze(
+			file_name
+		)
+	)
+
+
+func generate_maze() -> Dictionary:
+	return (
+		maze_creation_manager.generate_maze()
+	)
+
+
+func get_custom_maze_folder() -> String:
+	return (
+		maze_creation_manager.get_custom_folder_path()
+	)

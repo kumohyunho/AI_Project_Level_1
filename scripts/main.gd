@@ -55,11 +55,28 @@ func _ready() -> void:
 		exit_game
 	)
 
+	ui_manager.validate_maze_button.pressed.connect(
+	validate_custom_maze
+	)
+
+	ui_manager.generate_maze_button.pressed.connect(
+		generate_maze
+	)
+	
+	ui_manager.open_custom_folder_button.pressed.connect(
+	open_custom_maze_folder
+)
+
 	print(
 		"기록 파일 위치: ",
 		ProjectSettings.globalize_path(
 			"user://best_records.json"
 		)
+	)
+	
+	print(
+	"사용자 미로 폴더: ",
+	game_manager.get_custom_maze_folder()
 	)
 
 	show_menu()
@@ -209,10 +226,91 @@ func _input(event: InputEvent) -> void:
 # =========================
 
 func update_game_display() -> void:
-	var text: String = (
-		game_display.build_game_text(
+	var maze_text: String = (
+		game_display.build_maze_text(
 			game_manager
 		)
 	)
 
-	ui_manager.set_game_text(text)
+	var status_text: String = (
+		game_display.build_status_text(
+			game_manager
+		)
+	)
+
+	ui_manager.set_game_text(
+		maze_text
+	)
+
+	ui_manager.set_status_text(
+		status_text
+	)
+
+
+func validate_custom_maze() -> void:
+	var file_name: String = (
+		ui_manager.custom_file_input.text.strip_edges()
+	)
+
+	var result: Dictionary = (
+		game_manager.validate_custom_maze(
+			file_name
+		)
+	)
+
+	var text: String = ""
+
+	if result.get("valid", false):
+		text = (
+			"미로 검사 성공!"
+			+ "\n등록된 미로: "
+			+ str(result["maze_id"])
+		)
+
+	else:
+		text = "미로 검사 실패"
+
+		for error in result.get(
+			"errors",
+			[]
+		):
+			text += "\n- " + str(error)
+
+	ui_manager.set_menu_info(text)
+
+
+func generate_maze() -> void:
+	var result: Dictionary = (
+		game_manager.generate_maze()
+	)
+
+	if result.get("success", false):
+		ui_manager.set_menu_info(
+			"자동 미로 생성 완료!"
+			+ "\n선택된 미로: "
+			+ str(result["maze_id"])
+		)
+
+	else:
+		ui_manager.set_menu_info(
+			"자동 미로 생성 실패"
+		)
+
+func open_custom_maze_folder() -> void:
+	var folder_path: String = (
+		game_manager.get_custom_maze_folder()
+	)
+
+	var folder_uri: String = (
+		"file:///"
+		+ folder_path.replace("\\", "/")
+	)
+
+	var error: Error = OS.shell_open(
+		folder_uri
+	)
+
+	if error != OK:
+		ui_manager.set_menu_info(
+			"사용자 미로 폴더를 열 수 없습니다."
+		)

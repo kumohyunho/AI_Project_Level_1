@@ -11,6 +11,12 @@ var select_button: Button
 var record_button: Button
 var exit_button: Button
 
+var custom_file_input: LineEdit
+var validate_maze_button: Button
+var generate_maze_button: Button
+var open_custom_folder_button: Button
+
+var status_label: Label
 
 func setup(parent: Node) -> void:
 	create_game_ui(parent)
@@ -64,7 +70,21 @@ func create_game_ui(parent: Node) -> void:
 		font
 	)
 
-	maze_label.visible = false
+# =========================
+# 게임 상태 정보
+# =========================
+
+	status_label = Label.new()
+	parent.add_child(status_label)
+
+	status_label.position = Vector2(650, 40)
+
+	status_label.add_theme_font_size_override(
+		"font_size",
+		22
+	)
+
+	status_label.visible = false
 
 
 func create_main_menu(parent: Node) -> void:
@@ -107,6 +127,34 @@ func create_main_menu(parent: Node) -> void:
 	record_button.text = "최고 기록 확인"
 	menu_container.add_child(record_button)
 
+	custom_file_input = LineEdit.new()
+	custom_file_input.placeholder_text = "예: custom_01.txt"
+
+	menu_container.add_child(
+		custom_file_input
+	)
+
+
+	validate_maze_button = Button.new()
+	validate_maze_button.text = "사용자 미로 검사"
+
+	menu_container.add_child(
+		validate_maze_button
+	)
+
+	open_custom_folder_button = Button.new()
+	open_custom_folder_button.text = "사용자 미로 폴더 열기"
+
+	menu_container.add_child(
+	open_custom_folder_button
+)
+
+	generate_maze_button = Button.new()
+	generate_maze_button.text = "자동 미로 생성"
+
+	menu_container.add_child(
+		generate_maze_button
+	)
 
 	exit_button = Button.new()
 	exit_button.text = "게임 종료"
@@ -119,6 +167,7 @@ func show_menu() -> void:
 	maze_label.visible = false
 	controls_label.visible = false
 
+	status_label.visible = false
 
 func show_game() -> void:
 	menu_container.visible = false
@@ -126,6 +175,7 @@ func show_game() -> void:
 	maze_label.visible = true
 	controls_label.visible = true
 
+	status_label.visible = true
 
 func set_menu_info(text: String) -> void:
 	menu_info_label.text = text
@@ -133,3 +183,6 @@ func set_menu_info(text: String) -> void:
 
 func set_game_text(text: String) -> void:
 	maze_label.text = text
+
+func set_status_text(text: String) -> void:
+	status_label.text = text

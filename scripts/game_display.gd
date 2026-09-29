@@ -1,7 +1,7 @@
 extends Node
 
 
-func build_game_text(game_manager) -> String:
+func build_maze_text(game_manager) -> String:
 	var result: String = ""
 
 	var maze: Array = game_manager.get_maze()
@@ -13,10 +13,6 @@ func build_game_text(game_manager) -> String:
 	var visited_path: Array[Vector2i] = (
 		game_manager.get_visited_path()
 	)
-
-	# =========================
-	# 미로
-	# =========================
 
 	for y in range(maze.size()):
 		for x in range(maze[y].size()):
@@ -36,18 +32,20 @@ func build_game_text(game_manager) -> String:
 
 		result += "\n"
 
+	return result
 
-	# =========================
-	# 게임 정보
-	# =========================
+
+
+func build_status_text(game_manager) -> String:
+	var result: String = ""
 
 	result += (
-		"\n현재 미로: "
+		"현재 미로: "
 		+ game_manager.get_current_maze_id()
 	)
 
 	result += (
-		"\n이동 횟수: "
+		"\n\n이동 횟수: "
 		+ str(game_manager.get_move_count())
 	)
 
@@ -57,52 +55,40 @@ func build_game_text(game_manager) -> String:
 		+ "초"
 	)
 
-
-	# =========================
-	# 최고 기록
-	# =========================
-
 	var best_record: int = (
 		game_manager.get_current_best_record()
 	)
 
 	if best_record == -1:
 		result += "\n최고 기록: 없음"
-
 	else:
 		result += (
 			"\n최고 기록: "
 			+ str(best_record)
 		)
 
-
-	# =========================
-	# 열쇠
-	# =========================
-
 	if game_manager.get_has_key():
 		result += "\n열쇠: 보유"
-
 	else:
 		result += "\n열쇠: 없음"
 
+	# =========================
+	# 특수 요소 설명
+	# =========================
 
-	# =========================
-	# 메시지
-	# =========================
+	result += "\n\n[ 특수 요소 ]"
+	result += "\nK : 열쇠"
+	result += "\nD : 잠긴 문"
+	result += "\nT : 이동 횟수 +5"
+	result += "\nR : 시작 위치로 이동"
 
 	var message: String = game_manager.get_message()
 
 	if message != "":
-		result += "\n" + message
-
-
-	# =========================
-	# 종료 안내
-	# =========================
+		result += "\n\n" + message
 
 	if game_manager.get_is_finished():
-		result += "\nR : 다시 시작"
+		result += "\n\nR : 다시 시작"
 		result += "\nESC : 메인 메뉴"
 
-	return result
+	return result	
