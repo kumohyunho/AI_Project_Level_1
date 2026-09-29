@@ -7,7 +7,10 @@ func load_records() -> Dictionary:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return {}
 
-	var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file: FileAccess = FileAccess.open(
+		SAVE_PATH,
+		FileAccess.READ
+	)
 
 	if file == null:
 		return {}
@@ -32,10 +35,14 @@ func load_best_record(maze_id: String) -> int:
 	return int(records[maze_id])
 
 
-func save_best_record(maze_id: String, move_count: int) -> bool:
+func save_best_record(
+	maze_id: String,
+	move_count: int
+) -> bool:
+
 	var records: Dictionary = load_records()
 
-	var current_best: int = -1
+	var current_best := -1
 
 	if records.has(maze_id):
 		current_best = int(records[maze_id])
@@ -43,7 +50,10 @@ func save_best_record(maze_id: String, move_count: int) -> bool:
 	if current_best == -1 or move_count < current_best:
 		records[maze_id] = move_count
 
-		var file: FileAccess = FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		var file: FileAccess = FileAccess.open(
+			SAVE_PATH,
+			FileAccess.WRITE
+		)
 
 		if file == null:
 			return false
