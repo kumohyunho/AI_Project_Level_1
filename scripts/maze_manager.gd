@@ -63,3 +63,50 @@ func is_walkable(position: Vector2i) -> bool:
 		return false
 
 	return maze[position.y][position.x] != "#"
+	
+func find_path_bfs() -> Array[Vector2i]:
+	var queue: Array[Vector2i] = []
+	var visited: Dictionary = {}
+	var parent: Dictionary = {}
+
+	queue.append(start_position)
+	visited[start_position] = true
+
+	var directions: Array[Vector2i] = [
+		Vector2i.UP,
+		Vector2i.DOWN,
+		Vector2i.LEFT,
+		Vector2i.RIGHT
+	]
+
+	while not queue.is_empty():
+		var current: Vector2i = queue.pop_front()
+
+		if current == exit_position:
+			return reconstruct_path(parent)
+
+		for direction in directions:
+			var next: Vector2i = current + direction
+
+			if is_walkable(next) and not visited.has(next):
+				visited[next] = true
+				parent[next] = current
+				queue.append(next)
+
+	return []
+	
+func reconstruct_path(parent: Dictionary) -> Array[Vector2i]:
+	var path: Array[Vector2i] = []
+	var current: Vector2i = exit_position
+
+	while current != start_position:
+		path.push_front(current)
+
+		if not parent.has(current):
+			return []
+
+		current = parent[current]
+
+	path.push_front(start_position)
+
+	return path
