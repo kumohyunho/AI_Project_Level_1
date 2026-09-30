@@ -23,19 +23,44 @@ var _generation_in_progress: bool = false
 
 
 func _ready() -> void:
+
 	add_child(game_manager)
 	add_child(ui_manager)
 	add_child(game_display)
 	add_child(menu_manager)
 
-	ui_manager.setup(self)
 
-	# 게임 화면 변경
+	# =====================================================
+	# UI 생성
+	# =====================================================
+
+	ui_manager.setup(
+		self
+	)
+
+
+	# =====================================================
+	# 게임 상태 변경
+	# =====================================================
+
 	game_manager.state_changed.connect(
 		update_game_display
 	)
 
-	# 메뉴 버튼 연결
+
+	# =====================================================
+	# 게임 종료
+	# =====================================================
+
+	game_manager.game_finished.connect(
+		_on_game_finished
+	)
+
+
+	# =====================================================
+	# 메뉴 버튼
+	# =====================================================
+
 	ui_manager.start_button.pressed.connect(
 		start_game
 	)
@@ -57,16 +82,34 @@ func _ready() -> void:
 	)
 
 	ui_manager.validate_maze_button.pressed.connect(
-	validate_custom_maze
+		validate_custom_maze
 	)
 
 	ui_manager.generate_maze_button.pressed.connect(
 		generate_maze
 	)
-	
+
 	ui_manager.open_custom_folder_button.pressed.connect(
-	open_custom_maze_folder
-)
+		open_custom_maze_folder
+	)
+
+
+	# =====================================================
+	# 결과 팝업 버튼
+	# =====================================================
+
+	ui_manager.retry_button.pressed.connect(
+		_on_retry_pressed
+	)
+
+	ui_manager.result_menu_button.pressed.connect(
+		_on_result_menu_pressed
+	)
+
+
+	# =====================================================
+	# 디버그 정보
+	# =====================================================
 
 	print(
 		"기록 파일 위치: ",
@@ -74,11 +117,16 @@ func _ready() -> void:
 			"user://best_records.json"
 		)
 	)
-	
+
 	print(
-	"사용자 미로 폴더: ",
-	game_manager.get_custom_maze_folder()
+		"사용자 미로 폴더: ",
+		game_manager.get_custom_maze_folder()
 	)
+
+
+	# =====================================================
+	# 초기 메뉴
+	# =====================================================
 
 	show_menu()
 
@@ -228,20 +276,28 @@ func _input(event: InputEvent) -> void:
 # =========================
 
 func update_game_display() -> void:
-	var maze_text: String = (
-		game_display.build_maze_text(
-			game_manager
-		)
+	var maze: Array = (
+		game_manager.get_maze()
+	)
+
+	var player_position: Vector2i = (
+		game_manager.get_player_position()
+	)
+
+	var visited_positions: Array[Vector2i] = (
+		game_manager.get_visited_path()
+	)
+
+	ui_manager.render_maze(
+		maze,
+		player_position,
+		visited_positions
 	)
 
 	var status_text: String = (
 		game_display.build_status_text(
 			game_manager
 		)
-	)
-
-	ui_manager.set_game_text(
-		maze_text
 	)
 
 	ui_manager.set_status_text(
@@ -325,3 +381,56 @@ func open_custom_maze_folder() -> void:
 		ui_manager.set_menu_info(
 			"사용자 미로 폴더를 열 수 없습니다."
 		)
+
+
+func _on_game_finished() -> void:
+
+	var title: String = ""
+
+	var message: String = (
+		game_manager.get_message()
+	)
+
+
+	# =====================================================
+	# 성공 / 실패 판별
+	#
+	# 시간 초과라면 남은 시간이 0
+	# 정상 탈출이라면 0보다 큼
+	# =====================================================
+
+	if game_manager.get_remaining_time() <= 0:
+
+		title = (
+			"시간 초과"
+		)
+
+	else:
+
+		title = (
+			"미로 탈출 성공!"
+		)
+
+
+	# =====================================================
+	# 결과 팝업 표시
+	# =====================================================
+
+	ui_manager.show_result_popup(
+		title,
+		message
+	)
+	
+	
+func _on_retry_pressed() -> void:
+
+	ui_manager.hide_result_popup()
+
+	start_game()
+	
+	
+func _on_result_menu_pressed() -> void:
+
+	ui_manager.hide_result_popup()
+
+	show_menu()
