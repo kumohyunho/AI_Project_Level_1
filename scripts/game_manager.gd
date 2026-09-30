@@ -337,7 +337,7 @@ func validate_custom_maze(
 
 func generate_maze() -> Dictionary:
 	return (
-		maze_creation_manager.generate_maze()
+		await maze_creation_manager.generate_maze()
 	)
 
 

@@ -150,7 +150,7 @@ func create_main_menu(parent: Node) -> void:
 )
 
 	generate_maze_button = Button.new()
-	generate_maze_button.text = "자동 미로 생성"
+	generate_maze_button.text = "AI 미로 생성"
 
 	menu_container.add_child(
 		generate_maze_button
@@ -186,3 +186,12 @@ func set_game_text(text: String) -> void:
 
 func set_status_text(text: String) -> void:
 	status_label.text = text
+
+func set_generation_busy(busy: bool) -> void:
+	for button in [
+		start_button, continue_button, select_button, record_button,
+		validate_maze_button, generate_maze_button, open_custom_folder_button
+	]:
+		button.disabled = busy
+	custom_file_input.editable = not busy
+	generate_maze_button.text = "AI 생성 중..." if busy else "AI 미로 생성"

@@ -5,8 +5,8 @@ var validator = preload(
 	"res://scripts/maze_validator.gd"
 ).new()
 
-var generator = preload(
-	"res://scripts/maze_generator.gd"
+var ai_client = preload(
+	"res://scripts/ai_maze_client.gd"
 ).new()
 
 var file_manager = preload(
@@ -19,7 +19,7 @@ var maze_registry
 
 func _ready() -> void:
 	add_child(validator)
-	add_child(generator)
+	add_child(ai_client)
 	add_child(file_manager)
 
 
@@ -85,12 +85,13 @@ func validate_custom_maze(
 # =========================
 
 func generate_maze() -> Dictionary:
-	var lines: Array[String] = (
-		generator.generate_maze(
-			21,
-			21
-		)
-	)
+	var generated: Dictionary = await ai_client.generate_maze()
+	if not generated.get("success", false):
+		return generated
+
+	var lines: Array[String] = []
+	for row in generated["rows"]:
+		lines.append(str(row))
 
 
 	# 생성 결과 재검증
@@ -140,7 +141,9 @@ func generate_maze() -> Dictionary:
 	return {
 		"success": true,
 		"maze_id": save_result["maze_id"],
-		"path": save_result["path"]
+		"path": save_result["path"],
+		"source": generated.get("source", "openai"),
+		"metrics": generated.get("metrics", {})
 	}
 
 
