@@ -89,6 +89,7 @@ func _ready() -> void:
 func show_menu() -> void:
 	is_in_menu = true
 
+	game_manager.pause_game()
 	ui_manager.show_menu()
 
 	update_menu_info()

@@ -2,6 +2,14 @@ extends Node
 
 
 func check_exit(game_manager) -> bool:
+	# 종료된 게임의 결과를 다시 처리하지 않음
+	if game_manager.state_manager.is_finished:
+		return false
+
+	# 시간이 끝난 상태에서는 성공 처리하지 않음
+	if game_manager.timer_manager.remaining_time <= 0:
+		return false
+
 	if (
 		game_manager.player_controller.player_position
 		!= game_manager.maze_manager.exit_position

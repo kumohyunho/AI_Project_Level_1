@@ -125,10 +125,10 @@ func _ready() -> void:
 # =========================
 
 func start_game() -> void:
-	session_manager.start_new_game(
-		self
-	)
+	auto_solver_manager.cancel_auto_solve()
+	timer_manager.stop_timer()
 
+	session_manager.start_new_game(self)
 	state_changed.emit()
 
 
@@ -137,11 +137,10 @@ func start_game() -> void:
 # =========================
 
 func continue_game() -> bool:
-	var success: bool = (
-		session_manager.continue_game(
-			self
-		)
-	)
+	auto_solver_manager.cancel_auto_solve()
+	timer_manager.stop_timer()
+
+	var success: bool = session_manager.continue_game(self)
 
 	if success:
 		state_changed.emit()
@@ -166,23 +165,21 @@ func save_current_game() -> void:
 # =========================
 
 func move_player(
-	direction: Vector2i
+	direction: Vector2i,
+	from_auto: bool = false
 ) -> void:
 
-	var changed: bool = (
-		player_action_manager.move_player(
-			self,
-			direction
-		)
+	var changed: bool = player_action_manager.move_player(
+		self,
+		direction,
+		from_auto
 	)
 
 	if not changed:
 		return
 
-
 	if check_exit():
 		return
-
 
 	state_changed.emit()
 
@@ -348,3 +345,8 @@ func get_custom_maze_folder() -> String:
 	return (
 		maze_creation_manager.get_custom_folder_path()
 	)
+
+
+func pause_game() -> void:
+	auto_solver_manager.cancel_auto_solve()
+	timer_manager.pause_timer()

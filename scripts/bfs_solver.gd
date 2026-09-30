@@ -7,21 +7,20 @@ func find_path(
 	start_has_key: bool
 ) -> Array[Vector2i]:
 
-	var queue: Array[Dictionary] = []
-	var visited: Dictionary = {}
-	var parent: Dictionary = {}
-
-	var start_state: Dictionary = {
+	var queue: Array[Dictionary] = [{
 		"position": start_position,
 		"has_key": start_has_key
-	}
+	}]
+
+	var head: int = 0
+	var visited: Dictionary = {}
+	var parent: Dictionary = {}
 
 	var start_key: String = make_state_key(
 		start_position,
 		start_has_key
 	)
 
-	queue.append(start_state)
 	visited[start_key] = true
 
 	var directions: Array[Vector2i] = [
@@ -31,55 +30,50 @@ func find_path(
 		Vector2i.RIGHT
 	]
 
-	while not queue.is_empty():
-		var current_state: Dictionary = queue.pop_front()
+	while head < queue.size():
+		var state: Dictionary = queue[head]
+		head += 1
 
-		var current_position: Vector2i = (
-			current_state["position"]
+		var position: Vector2i = state["position"]
+		var has_key: bool = state["has_key"]
+
+		var current_key: String = make_state_key(
+			position,
+			has_key
 		)
 
-		var current_has_key: bool = (
-			current_state["has_key"]
-		)
-
-		# 출구 도착
-		if current_position == maze_manager.exit_position:
+		if position == maze_manager.exit_position:
 			return reconstruct_path(
 				parent,
-				current_position,
-				current_has_key,
-				start_position,
-				start_has_key
+				current_key,
+				start_key,
+				start_position
 			)
 
 		for direction in directions:
-			var next_position: Vector2i = (
-				current_position + direction
-			)
+			# 실제로 밟을 칸
+			var entered_position: Vector2i = position + direction
 
-			# 벽 또는 맵 바깥
-			if not maze_manager.is_walkable(next_position):
+			if not maze_manager.is_walkable(entered_position):
 				continue
 
 			var cell: String = maze_manager.get_cell(
-			next_position)	
+				entered_position
+			)
 
-			# 함정 회피
-			if cell == "T" or cell == "R":
-				continue
+			var next_has_key: bool = has_key or cell == "K"
 
-			var next_has_key: bool = current_has_key
-
-			# 열쇠 획득
-			if cell == "K":
-				next_has_key = true
-
-			# 열쇠가 없으면 잠긴 문 통과 불가
 			if cell == "D" and not next_has_key:
 				continue
 
+			# R을 밟으면 다음 탐색 위치는 시작점
+			var destination: Vector2i = entered_position
+
+			if cell == "R":
+				destination = maze_manager.start_position
+
 			var next_key: String = make_state_key(
-				next_position,
+				destination,
 				next_has_key
 			)
 
@@ -88,21 +82,20 @@ func find_path(
 
 			visited[next_key] = true
 
-			var current_key: String = make_state_key(
-				current_position,
-				current_has_key
-			)
-
-			parent[next_key] = current_key
+			# 복귀 위치와 실제로 밟은 칸을 구분해서 저장
+			parent[next_key] = {
+				"previous": current_key,
+				"entered_position": entered_position
+			}
 
 			queue.append({
-				"position": next_position,
+				"position": destination,
 				"has_key": next_has_key
 			})
 
 	return []
-	
-	
+
+
 func make_state_key(
 	position: Vector2i,
 	has_key: bool
@@ -113,51 +106,31 @@ func make_state_key(
 		+ ","
 		+ str(position.y)
 		+ ","
-		+ str(has_key)
+		+ ("1" if has_key else "0")
 	)
-	
-	
+
+
 func reconstruct_path(
 	parent: Dictionary,
-	end_position: Vector2i,
-	end_has_key: bool,
-	start_position: Vector2i,
-	start_has_key: bool
+	end_key: String,
+	start_key: String,
+	start_position: Vector2i
 ) -> Array[Vector2i]:
 
 	var path: Array[Vector2i] = []
+	var current_key: String = end_key
 
-	var current_position: Vector2i = end_position
-	var current_has_key: bool = end_has_key
-
-	var start_key: String = make_state_key(
-		start_position,
-		start_has_key
-	)
-
-	while true:
-		path.push_front(current_position)
-
-		var current_key: String = make_state_key(
-			current_position,
-			current_has_key
-		)
-
-		if current_key == start_key:
-			break
-
+	while current_key != start_key:
 		if not parent.has(current_key):
 			return []
 
-		var previous_key: String = parent[current_key]
+		var link: Dictionary = parent[current_key]
+		var entered_position: Vector2i = link["entered_position"]
 
-		var parts: PackedStringArray = previous_key.split(",")
+		path.append(entered_position)
+		current_key = str(link["previous"])
 
-		current_position = Vector2i(
-			int(parts[0]),
-			int(parts[1])
-		)
-
-		current_has_key = parts[2] == "true"
+	path.append(start_position)
+	path.reverse()
 
 	return path

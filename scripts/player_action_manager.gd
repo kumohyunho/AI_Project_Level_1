@@ -3,14 +3,22 @@ extends Node
 
 func move_player(
 	game_manager,
-	direction: Vector2i
+	direction: Vector2i,
+	from_auto: bool = false
 ) -> bool:
 
 	if game_manager.state_manager.is_finished:
 		return false
 
-	if game_manager.auto_solver_manager.auto_solving:
+	if game_manager.timer_manager.remaining_time <= 0:
 		return false
+
+	if (
+		game_manager.auto_solver_manager.auto_solving
+		and not from_auto
+	):
+		return false
+
 
 
 	var moved: bool = (

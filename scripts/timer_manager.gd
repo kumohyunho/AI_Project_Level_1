@@ -1,5 +1,6 @@
 extends Node
 
+
 signal time_changed
 signal time_up
 
@@ -13,29 +14,39 @@ func _ready() -> void:
 
 	timer.wait_time = 1.0
 	timer.one_shot = false
-
 	timer.timeout.connect(_on_timeout)
 
 
 func start_timer(seconds: int) -> void:
-	remaining_time = seconds
+	timer.stop()
+	timer.paused = false
+
+	remaining_time = maxi(seconds, 0)
+	time_changed.emit()
+
+	if remaining_time == 0:
+		time_up.emit()
+		return
 
 	timer.start()
 
-	time_changed.emit()
+
+func pause_timer() -> void:
+	timer.paused = true
 
 
 func stop_timer() -> void:
 	timer.stop()
+	timer.paused = false
 
 
 func _on_timeout() -> void:
-	remaining_time -= 1
+	remaining_time = maxi(remaining_time - 1, 0)
+
+	if remaining_time == 0:
+		timer.stop()
 
 	time_changed.emit()
 
-	if remaining_time <= 0:
-		remaining_time = 0
-		timer.stop()
-
+	if remaining_time == 0:
 		time_up.emit()
