@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import tempfile
 import unittest
 import urllib.request
 import urllib.error
@@ -143,6 +144,168 @@ class ValidationTests(unittest.TestCase):
         for content in [None, 'bad', [{'type':'text', 'text':9}]]:
             with self.assertRaises(m.GenerationError):
                 m.parse_response({'status':'completed', 'steps':[{'type':'model_output', 'content':content}]})
+
+
+class DiagnosticsTests(unittest.TestCase):
+    def test_exit_surrounded_by_walls_has_specific_error_and_feedback(self):
+        rows = corridor(True)
+        grid = [list(row) for row in rows]
+        grid[1][18] = '#'
+        rows = [''.join(row) for row in grid]
+        errors, metrics = m.inspect_maze(rows)
+        self.assertTrue(any('상하좌우가 모두 벽' in e for e in errors))
+        report = m.diagnostic_report(rows, errors, metrics, 1)
+        self.assertEqual(report['connectivity']['exit_open_neighbors'], [])
+        self.assertEqual(report['connectivity']['exit_component_size'], 1)
+        self.assertIn('PHYSICAL DISCONNECTION', '\n'.join(m.retry_feedback(report)))
+
+    def test_disconnected_exit_corridor_is_distinct_from_isolation(self):
+        grid = [list(row) for row in corridor(True)]
+        grid[1][16] = '#'
+        rows = [''.join(row) for row in grid]
+        errors, metrics = m.inspect_maze(rows)
+        self.assertTrue(any('분리된 통로' in e for e in errors))
+        report = m.diagnostic_report(rows, errors, metrics, 1)
+        self.assertFalse(report['connectivity']['exit_reachable_doors_open'])
+        self.assertEqual(report['connectivity']['exit_component_size'], 3)
+        self.assertEqual(report['connectivity']['nearest_component_cells']['manhattan_distance'], 2)
+
+    def test_key_rule_failure_is_not_reported_as_trap_failure(self):
+        rows = [row.replace('K', '.') for row in corridor(True)]
+        rows[19] = '#K' + '#' * 19
+        errors, _ = m.inspect_maze(rows)
+        self.assertTrue(any('열쇠·잠긴 문·복귀' in e for e in errors))
+        self.assertFalse(any('T와 R' in e for e in errors))
+
+    def test_required_trap_route_is_reported_separately(self):
+        grid = [list(row) for row in corridor(True)]
+        grid[1][15] = 'T'
+        errors, _ = m.inspect_maze([''.join(row) for row in grid])
+        self.assertTrue(any('T와 R을 모두 피하는' in e for e in errors))
+
+    def test_key_door_equal_positive_counts_and_unrestricted_traps(self):
+        for n in (1, 2, 5):
+            for t, r in ((0, 0), (1, 1), (7, 4)):
+                with self.subTest(n=n, t=t, r=r):
+                    self.assertEqual(m.count_errors(dict(S=1,E=1,K=n,D=n,T=t,R=r)), [])
+        for k,d in ((0,0),(1,0),(0,1),(1,2),(3,1)):
+            self.assertTrue(m.count_errors(dict(S=1,E=1,K=k,D=d,T=0,R=0)))
+
+    def test_no_traps_still_passes_full_path_validation(self):
+        rows = [row.replace('T', '.').replace('R', '.') for row in ROWS]
+        self.assertEqual(m.inspect_maze(rows)[0], [])
+        report = m.diagnostic_report(rows, [], m.inspect_maze(rows)[1], 1)
+        self.assertEqual(report['failed_checks'], [])
+        self.assertEqual(report['count_rules']['key_door'], 'K = D >= 1')
+
+    def test_two_keys_and_two_doors_can_pass_full_validation(self):
+        grid = [list(row) for row in corridor(True)]
+        grid[1][3] = 'K'
+        grid[1][18] = 'D'
+        self.assertEqual(m.inspect_maze([''.join(row) for row in grid])[0], [])
+
+    def test_one_trap_of_each_type_is_allowed(self):
+        grid = [list(row) for row in corridor(True)]
+        grid[2][7] = grid[2][9] = grid[2][13] = '.'
+        self.assertEqual(m.inspect_maze([''.join(row) for row in grid])[0], [])
+
+    def test_prompt_matches_flexible_count_rules(self):
+        prompt = m.request_payload(m.MODEL_DEFAULT)['system_instruction']
+        self.assertIn('SAME number', prompt)
+        self.assertIn('including zero', prompt)
+        self.assertNotIn('exactly three T', prompt)
+        self.assertNotIn('K=1 D=1', prompt)
+
+    def test_missing_and_duplicate_door_have_correct_counts(self):
+        for count in (0, 2):
+            rows = [row.replace('D', '.') for row in ROWS]
+            grid = [list(row) for row in rows]
+            dots = [(x,y) for y,row in enumerate(grid) for x,c in enumerate(row) if c == '.']
+            for x,y in dots[:count]:
+                grid[y][x] = 'D'
+            rows = [''.join(row) for row in grid]
+            errors, metrics = m.inspect_maze(rows)
+            report = m.diagnostic_report(rows, errors, metrics, 1)
+            self.assertIn('cell_counts', report['failed_checks'])
+            self.assertEqual(report['actual_counts']['D'], count)
+            feedback = '\n'.join(m.retry_feedback(report))
+            self.assertIn(f'Key/door count error: K=1, D={count}', feedback)
+            self.assertIn('\n'.join(rows), feedback)
+            self.assertTrue(any(f'D {count}개' in e for e in errors))
+
+    def test_shape_and_border_are_separate(self):
+        for rows, stage in [(ROWS[:-1], 'shape'),
+                            (['.' + ROWS[0][1:]] + ROWS[1:], 'border')]:
+            errors, metrics = m.inspect_maze(rows)
+            report = m.diagnostic_report(rows, errors, metrics, 1)
+            self.assertIn(stage, report['failed_checks'])
+
+    def test_path_feedback_preserves_door_rule(self):
+        errors, metrics = m.inspect_maze(corridor())
+        report = m.diagnostic_report(corridor(), errors, metrics, 1)
+        self.assertEqual(report['failed_checks'], ['path_rules'])
+        self.assertIn('Do not bypass D', '\n'.join(m.retry_feedback(report)))
+
+    def test_records_both_attempts_then_resets_next_request(self):
+        with tempfile.TemporaryDirectory() as directory:
+            recorder = m.DiagnosticRecorder(directory)
+            feedbacks = []
+            missing = [row.replace('D', '.') for row in ROWS]
+            def provider(model, feedback):
+                feedbacks.append(feedback)
+                return missing if len(feedbacks) == 1 else ROWS
+            service = m.Service(provider=provider, diagnostics=recorder)
+            with patch.dict(os.environ, {'GEMINI_API_KEY':'never-save-this-key'}):
+                self.assertTrue(service.generate()['success'])
+            path = Path(directory) / 'last_generation.json'
+            raw = path.read_text(encoding='utf-8')
+            data = json.loads(raw)
+            self.assertEqual(data['outcome'], 'success')
+            self.assertEqual(len(data['attempts']), 2)
+            self.assertEqual(data['attempts'][0]['actual_counts']['D'], 0)
+            self.assertEqual(data['attempts'][0]['rows'], missing)
+            self.assertTrue(data['attempts'][1]['valid'])
+            self.assertNotIn('never-save-this-key', raw)
+            self.assertFalse((Path(directory) / 'last_generation.json.tmp').exists())
+            service.provider = lambda *_: ROWS
+            self.assertTrue(service.generate()['success'])
+            self.assertEqual(len(json.loads(path.read_text())['attempts']), 1)
+
+    def test_failed_response_includes_counts_without_playable_rows(self):
+        rows = [r.replace('D', '.') for r in ROWS]
+        with tempfile.TemporaryDirectory() as directory:
+            service = m.Service(provider=lambda *_: rows, diagnostics=m.DiagnosticRecorder(directory))
+            result = service.generate()
+            self.assertFalse(result['success'])
+            self.assertNotIn('rows', result)
+            self.assertEqual(result['diagnostics']['actual_counts']['D'], 0)
+            data = json.loads((Path(directory) / 'last_generation.json').read_text())
+            self.assertEqual(data['outcome'], 'validation_failed')
+            self.assertEqual(len(data['attempts']), 2)
+
+    def test_write_failure_does_not_block_valid_generation(self):
+        recorder = m.DiagnosticRecorder('unused')
+        with patch.object(Path, 'mkdir', side_effect=OSError('read-only')):
+            self.assertTrue(m.Service(provider=lambda *_: ROWS, diagnostics=recorder).generate()['success'])
+
+    def test_provider_error_recorded_without_retry_or_response_details(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def provider(*_):
+                raise m.GenerationError('secret provider response')
+            with self.assertRaises(m.GenerationError):
+                m.Service(provider=provider, diagnostics=m.DiagnosticRecorder(directory)).generate()
+            raw = (Path(directory) / 'last_generation.json').read_text()
+            data = json.loads(raw)
+            self.assertEqual(data['outcome'], 'provider_error')
+            self.assertEqual(data['attempts'], [])
+            self.assertNotIn('secret', raw)
+
+    def test_unexpected_row_types_are_classified_without_crash(self):
+        for rows in [None, [None] * 21, ['#' * 21] * 20 + [9]]:
+            errors, metrics = m.inspect_maze(rows)
+            report = m.diagnostic_report(rows, errors, metrics, 1)
+            self.assertIn('shape', report['failed_checks'])
+            self.assertTrue(m.retry_feedback(report))
 
 
 class HTTPTests(unittest.TestCase):

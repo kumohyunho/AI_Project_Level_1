@@ -6,6 +6,7 @@ Invalid model mazes are rejected; at most two calls are made per button press.
 from __future__ import annotations
 import argparse
 from collections import deque
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -19,10 +20,61 @@ SIZE = 21
 MAX_ATTEMPTS = 2
 MODEL_DEFAULT = "gemini-3.5-flash-lite"
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+CELL_SYMBOLS = "SEKDTR"
+REQUIRED_COUNTS = {"S": 1, "E": 1}
+COUNT_RULES = {"key_door": "K = D >= 1", "T": "unrestricted", "R": "unrestricted"}
+
+
+def count_errors(counts):
+    errors = []
+    for symbol, expected in REQUIRED_COUNTS.items():
+        if counts[symbol] != expected:
+            errors.append(f"{symbol}는 정확히 {expected}개 필요합니다. (현재 {counts[symbol]}개)")
+    if counts["K"] < 1 or counts["D"] < 1:
+        errors.append(f"K와 D는 각각 최소 1개 필요합니다. (현재 K {counts['K']}개, D {counts['D']}개)")
+    if counts["K"] != counts["D"]:
+        errors.append(f"K와 D의 개수는 같아야 합니다. (현재 K {counts['K']}개, D {counts['D']}개)")
+    return errors
 
 
 class GenerationError(Exception):
     pass
+
+
+def connectivity_report(rows):
+    """Physical connectivity only: doors open, traps treated as floor."""
+    positions = {c: (x, y) for y, row in enumerate(rows)
+                 for x, c in enumerate(row) if c in "SE"}
+    start, end = positions["S"], positions["E"]
+    def neighbors(point):
+        x, y = point
+        for dx, dy in ((0,-1),(0,1),(-1,0),(1,0)):
+            nx, ny = x+dx, y+dy
+            if 0 <= nx < SIZE and 0 <= ny < SIZE and rows[ny][nx] != "#":
+                yield nx, ny
+    def flood(initial):
+        reached = {initial}
+        queue = deque([initial])
+        while queue:
+            for point in neighbors(queue.popleft()):
+                if point not in reached:
+                    reached.add(point)
+                    queue.append(point)
+        return reached
+    start_area = flood(start)
+    exit_area = flood(end)
+    connected = end in start_area
+    nearest = None
+    if not connected:
+        a,b = min(((a,b) for a in start_area for b in exit_area),
+                  key=lambda pair: (abs(pair[0][0]-pair[1][0])+abs(pair[0][1]-pair[1][1]), pair))
+        nearest = {"start_component_cell": list(a), "exit_component_cell": list(b),
+                   "manhattan_distance": abs(a[0]-b[0])+abs(a[1]-b[1])}
+    return {"coordinates": "zero-based [x,y]", "start": list(start), "exit": list(end),
+            "exit_open_neighbors": [list(p) for p in neighbors(end)],
+            "exit_reachable_doors_open": connected,
+            "start_component_size": len(start_area), "exit_component_size": len(exit_area),
+            "nearest_component_cells": nearest}
 
 
 def inspect_maze(rows):
@@ -34,15 +86,19 @@ def inspect_maze(rows):
         return ["모든 행은 정확히 21글자여야 합니다."], {}
     if set("".join(rows)) - set("#.SEKDTR"):
         errors.append("허용하지 않은 미로 문자가 있습니다.")
-    for symbol, count in {"S":1, "E":1, "K":1, "D":1, "T":3, "R":2}.items():
-        if sum(row.count(symbol) for row in rows) != count:
-            errors.append(f"{symbol}는 정확히 {count}개 필요합니다.")
+    counts = {symbol: sum(row.count(symbol) for row in rows) for symbol in CELL_SYMBOLS}
+    errors.extend(count_errors(counts))
     if any(c != "#" for c in rows[0] + rows[-1]) or any(r[0] != "#" or r[-1] != "#" for r in rows):
         errors.append("미로 바깥 경계는 모두 벽이어야 합니다.")
     if errors:
         return errors, {}
     positions = {c:(x,y) for y,r in enumerate(rows) for x,c in enumerate(r) if c in "SEKD"}
     start, end = positions["S"], positions["E"]
+    connectivity = connectivity_report(rows)
+    if not connectivity["exit_reachable_doors_open"]:
+        if not connectivity["exit_open_neighbors"]:
+            return ["출구 E의 상하좌우가 모두 벽입니다. 출구로 이동 가능한 경로가 없습니다."], {}
+        return ["출구 E가 시작점 S와 분리된 통로에 있습니다. 벽 연결을 수정해야 합니다."], {}
     def route(allow_key=True, safe=False, blocked=None, ignore_rules=False):
         initial = (*start, False)
         q = deque([initial]); parent = {initial: None}
@@ -66,11 +122,15 @@ def inspect_maze(rows):
                 if nxt in parent: continue
                 parent[nxt] = state; q.append(nxt)
         return []
-    if route(allow_key=False):
+    key_required = not bool(route(allow_key=False))
+    if not key_required:
         errors.append("열쇠 없이도 탈출할 수 있습니다. 문 우회를 막아야 합니다.")
+    if not route():
+        errors.append("통로는 연결되어 있지만 열쇠·잠긴 문·복귀 규칙을 지키며 탈출하는 경로가 없습니다.")
+        return errors, {}
     safe_path = route(safe=True)
     if not safe_path:
-        errors.append("열쇠 획득 후 함정을 피하며 탈출하는 경로가 없습니다.")
+        errors.append("탈출은 가능하지만 T와 R을 모두 피하는 안전 경로가 없습니다.")
         return errors, {}
     if len(safe_path)-1 > 300:
         errors.append("기본 안전 경로가 너무 길어 자동 탐색 시간 여유가 부족합니다.")
@@ -91,22 +151,139 @@ def inspect_maze(rows):
     metrics = {"safe_route_steps":len(safe_path)-1,
                "alternate_route_steps":len(alternate)-1 if alternate else None,
                "multiple_routes":bool(alternate and geometry_multiple),
-               "key_required":True}
+               "key_required":key_required}
     return errors, metrics
+
+
+def diagnostic_report(rows, errors, metrics, attempt):
+    """Classify the failed stage without changing the acceptance rules."""
+    strings = [row for row in rows if isinstance(row, str)] if isinstance(rows, list) else []
+    counts = {symbol: sum(row.count(symbol) for row in strings) for symbol in CELL_SYMBOLS}
+    shape_ok = (isinstance(rows, list) and len(rows) == SIZE
+                and len(strings) == SIZE and all(len(row) == SIZE for row in strings))
+    checks = []
+    if not shape_ok:
+        checks.append("shape")
+    if set("".join(strings)) - set("#.SEKDTR"):
+        checks.append("characters")
+    if count_errors(counts):
+        checks.append("cell_counts")
+    if shape_ok and (any(c != "#" for c in strings[0] + strings[-1])
+                     or any(row[0] != "#" or row[-1] != "#" for row in strings)):
+        checks.append("border")
+    if not checks and errors:
+        checks.append("path_rules")
+    connectivity = None
+    if shape_ok and not (set("".join(strings)) - set("#.SEKDTR")) and counts["S"] == counts["E"] == 1:
+        connectivity = connectivity_report(rows)
+    return {"attempt": attempt, "valid": not bool(errors),
+            "failed_checks": checks, "errors": list(errors),
+            "actual_counts": counts, "required_counts": dict(REQUIRED_COUNTS),
+            "count_rules": dict(COUNT_RULES),
+            "row_count": len(rows) if isinstance(rows, list) else None,
+            "row_lengths": [len(row) if isinstance(row, str) else None for row in rows]
+                           if isinstance(rows, list) else [],
+            "rows": rows, "metrics": metrics, "connectivity": connectivity}
+
+
+def retry_feedback(report):
+    feedback = list(report["errors"])
+    feedback.append("Failed validation stages: " + ", ".join(report["failed_checks"]))
+    if "shape" in report["failed_checks"]:
+        feedback.append(f"Return exactly {SIZE} rows of {SIZE} characters each. "
+                        f"Previous row count: {report['row_count']}; lengths: {report['row_lengths']}.")
+    if "characters" in report["failed_checks"]:
+        feedback.append("Use only the ASCII characters # . S E K D T R. No spaces or Unicode symbols.")
+    if "cell_counts" in report["failed_checks"]:
+        for symbol, expected in REQUIRED_COUNTS.items():
+            actual = report["actual_counts"][symbol]
+            if actual != expected:
+                feedback.append(f"Count error for {symbol}: actual={actual}, required={expected}. "
+                                "Count this symbol across ALL rows before returning the maze.")
+        counts = report["actual_counts"]
+        if counts["K"] != counts["D"] or min(counts["K"], counts["D"]) < 1:
+            feedback.append(f"Key/door count error: K={counts['K']}, D={counts['D']}. "
+                            "Choose any positive count N and place exactly N keys and N doors. "
+                            "T and R have no count restriction, including zero.")
+    if "border" in report["failed_checks"]:
+        feedback.append("Replace every outer-border cell with #; place all special cells inside it.")
+    if "path_rules" in report["failed_checks"]:
+        connectivity = report.get("connectivity")
+        if connectivity and not connectivity["exit_reachable_doors_open"]:
+            feedback.append("PHYSICAL DISCONNECTION: Even with every door open, S cannot reach E. "
+                            f"Coordinates are zero-based [x,y]. S={connectivity['start']}; E={connectivity['exit']}. "
+                            f"E has walkable neighbors {connectivity['exit_open_neighbors']}. "
+                            f"Nearest cells in the two disconnected components: {connectivity['nearest_component_cells']}. "
+                            "Join the start and exit components with an orthogonal corridor. "
+                            "E must have a walkable entrance; place a locked door on the final entrance "
+                            "so the new corridor does not allow escape without a key. "
+                            "Correct the actual disconnected layout, not just symbol counts.")
+        feedback.append("Check walkability with the persistent key and R teleport rules. "
+                        "K must be reachable before D; D must block every exit route. "
+                        "Add a connected loop before D to give two safe escape routes, "
+                        "and keep T/R on optional branches. Do not bypass D to add the loop.")
+    # Include the previous layout so the stateless call can correct the actual failure.
+    # Only a bounded ASCII maze is sent back, never arbitrary provider text.
+    rows = report["rows"]
+    if (isinstance(rows, list) and len(rows) <= 30
+            and all(isinstance(row, str) and len(row) <= 60
+                    and not set(row) - set("#.SEKDTR") for row in rows)):
+        feedback.append("Previous rejected layout (correct it or redesign it):\n" + "\n".join(rows))
+    return feedback
+
+
+class DiagnosticRecorder:
+    """Keep the latest generation only; no API keys, headers, or full API response."""
+    def __init__(self, directory):
+        self.directory = Path(directory)
+        self.document = {}
+
+    def begin(self, model):
+        self.document = {"started_at_utc": datetime.now(timezone.utc).isoformat(),
+                         "model": model, "outcome": "generating", "attempts": []}
+        self._save()
+
+    def record(self, report):
+        self.document["attempts"].append(report)
+        stage = ",".join(report["failed_checks"]) or "passed"
+        counts = " ".join(f"{s}={n}" for s, n in report["actual_counts"].items())
+        print(f"[maze] attempt={report['attempt']}/{MAX_ATTEMPTS} stage={stage} {counts}", flush=True)
+        self._save()
+
+    def finish(self, outcome):
+        self.document["outcome"] = outcome
+        self._save()
+
+    def _save(self):
+        try:
+            self.directory.mkdir(parents=True, exist_ok=True)
+            temporary = self.directory / "last_generation.json.tmp"
+            temporary.write_text(json.dumps(self.document, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(self.directory / "last_generation.json")
+        except (OSError, TypeError, ValueError):
+            # A write permission problem must not prevent playing a valid maze.
+            print("[maze] Could not save diagnostics; check the diagnostics directory.", flush=True)
 
 
 def request_payload(model, feedback=None):
     instructions = """You design playable ASCII maze layouts for a Godot game.
 Return exactly 21 rows, each exactly 21 ASCII characters. Allowed # . S E K D T R.
-The outer border must be all #. Exactly one S, E, K, D; exactly three T and two R.
+The outer border must be all #. Exactly one S and one E.
+Choose any positive number N of keys K and use the SAME number N of doors D.
+T and R may occur any number of times, including zero. They have no required count.
 Walls block movement. K gives a persistent key, D requires that key.
 T adds five to the move score; R immediately teleports the player to S and keeps the key.
 There must be at least two genuinely distinct S-to-E routes that can be played
 after collecting K and that avoid all T and R. Add loops on the main escape routes,
 not only isolated side-branch loops. Avoid a perfect-tree maze.
-All escape routes must pass D: E can be in an exit chamber with D as its only entrance.
-K must be reachable without crossing D. Put traps on optional branches.
+Every escape route must cross at least one D: put E behind a locked entrance.
+At least one K must be reachable without crossing D. Put traps on optional branches.
 Keep a safe solution under 300 movement steps. Generate a new layout, not code.
+Before returning, recount S=1 E=1 and K=D>=1 over the entire grid.
+One collected key opens every door permanently; keys are not consumed and doors are not paired.
+Create alternative routes before the exit's locked entrance. Count row widths after every placement.
+Design and trace a continuous orthogonal S-to-K-to-D-to-E route FIRST, then add branches and loops.
+Never put E in a wall pocket. With doors treated as floor, S and E must share a connected component.
 Use only the requested JSON object, with a rows array. Do not claim you checked it."""
     prompt = "Generate a new maze now."
     if feedback:
@@ -180,18 +357,38 @@ def gemini_rows(model, feedback=None):
 
 
 class Service:
-    def __init__(self, model=MODEL_DEFAULT, provider=None, source="gemini"):
+    def __init__(self, model=MODEL_DEFAULT, provider=None, source="gemini", diagnostics=None):
         self.model,self.provider,self.source = model,provider or gemini_rows,source
+        self.diagnostics = diagnostics
         self.lock = threading.Lock()
     def generate(self):
         feedback = None
+        if self.diagnostics:
+            self.diagnostics.begin(self.model)
         for attempt in range(1,MAX_ATTEMPTS+1):
-            rows = self.provider(self.model,feedback)
-            feedback,metrics = inspect_maze(rows)
-            if not feedback:
+            try:
+                rows = self.provider(self.model,feedback)
+            except Exception:
+                if self.diagnostics:
+                    self.diagnostics.finish("provider_error")
+                raise
+            errors,metrics = inspect_maze(rows)
+            report = diagnostic_report(rows,errors,metrics,attempt)
+            if self.diagnostics:
+                self.diagnostics.record(report)
+            if not errors:
+                if self.diagnostics:
+                    self.diagnostics.finish("success")
                 return {"success":True,"rows":rows,"metrics":metrics,
                         "source":self.source,"model":self.model,"attempts":attempt}
-        return {"success":False,"errors":feedback,"attempts":MAX_ATTEMPTS}
+            feedback = retry_feedback(report)
+        if self.diagnostics:
+            self.diagnostics.finish("validation_failed")
+        return {"success":False,"errors":errors,"attempts":MAX_ATTEMPTS,
+                "diagnostics":{"failed_checks":report["failed_checks"],
+                               "actual_counts":report["actual_counts"],
+                               "required_counts":report["required_counts"],
+                               "count_rules":report["count_rules"]}}
 
 
 def handler_for(service):
@@ -241,16 +438,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port",type=int,default=8765)
     parser.add_argument("--mock",action="store_true",help="Explicit fixture mode; never calls Gemini")
+    parser.add_argument("--diagnostics-dir", type=Path,
+                        default=Path(__file__).resolve().parent / "diagnostics",
+                        help="Directory for last_generation.json (latest request only)")
     args = parser.parse_args()
     model = os.environ.get("GEMINI_MAZE_MODEL",MODEL_DEFAULT)
+    diagnostics = DiagnosticRecorder(args.diagnostics_dir)
     if args.mock:
         fixture = Path(__file__).resolve().parent.parent/"tests/valid_maze.txt"
         rows = fixture.read_text(encoding="utf-8").splitlines()
-        service = Service(model="fixture-no-api",provider=lambda *_:rows,source="test_fixture")
+        service = Service(model="fixture-no-api",provider=lambda *_:rows,source="test_fixture",diagnostics=diagnostics)
     else:
-        service = Service(model)
+        service = Service(model,diagnostics=diagnostics)
     server = ThreadingHTTPServer(("127.0.0.1",args.port),handler_for(service))
     print(f"Maze server http://127.0.0.1:{args.port} | source={service.source} | model={service.model}",flush=True)
+    print(f"Maze diagnostics: {args.diagnostics_dir / 'last_generation.json'}", flush=True)
     if not args.mock and not os.environ.get("GEMINI_API_KEY"):
         print("GEMINI_API_KEY is not set. Generation will fail until configured; restart after setting it.",flush=True)
     try:server.serve_forever()
