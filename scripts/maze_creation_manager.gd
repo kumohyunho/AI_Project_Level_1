@@ -5,8 +5,8 @@ var validator = preload(
 	"res://scripts/maze_validator.gd"
 ).new()
 
-var ai_client = preload(
-	"res://scripts/ai_maze_client.gd"
+var generator = preload(
+	"res://scripts/maze_generator.gd"
 ).new()
 
 var file_manager = preload(
@@ -19,7 +19,7 @@ var maze_registry
 
 func _ready() -> void:
 	add_child(validator)
-	add_child(ai_client)
+	add_child(generator)
 	add_child(file_manager)
 
 
@@ -85,22 +85,16 @@ func validate_custom_maze(
 # =========================
 
 func generate_maze() -> Dictionary:
-	var generated: Dictionary = await ai_client.generate_maze()
-	if not generated.get("success", false):
-		return generated
+	var lines: Array[String] = generator.generate_maze(21, 21)
 
-	var lines: Array[String] = []
-	for row in generated["rows"]:
-		lines.append(str(row))
+	if lines.is_empty():
+		return {
+			"success": false,
+			"errors": ["미로 생성에 실패했습니다."]
+		}
 
-
-	# 생성 결과 재검증
-	var validation: Dictionary = (
-		validator.validate_lines(
-			lines
-		)
-	)
-
+	# 생성된 미로 검사
+	var validation: Dictionary = validator.validate_lines(lines)
 
 	if not validation["valid"]:
 		return {
@@ -108,26 +102,18 @@ func generate_maze() -> Dictionary:
 			"errors": validation["errors"]
 		}
 
-
+	# TXT 파일 저장
 	var save_result: Dictionary = (
-		file_manager.save_generated_maze(
-			lines
-		)
+		file_manager.save_generated_maze(lines)
 	)
 
-
-	if not save_result.get(
-		"success",
-		false
-	):
+	if not save_result.get("success", false):
 		return {
 			"success": false,
-			"errors": [
-				"자동 생성 미로 저장에 실패했습니다."
-			]
+			"errors": ["생성된 미로 저장에 실패했습니다."]
 		}
 
-
+	# 미로 목록 등록 및 선택
 	maze_registry.register_maze(
 		save_result["maze_id"],
 		save_result["path"]
@@ -137,13 +123,11 @@ func generate_maze() -> Dictionary:
 		save_result["maze_id"]
 	)
 
-
 	return {
 		"success": true,
 		"maze_id": save_result["maze_id"],
 		"path": save_result["path"],
-		"source": generated.get("source", "openai"),
-		"metrics": generated.get("metrics", {})
+		"source": "algorithm"
 	}
 
 

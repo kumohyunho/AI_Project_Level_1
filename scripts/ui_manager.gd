@@ -718,7 +718,7 @@ func create_main_menu(parent: Node) -> void:
 
 	_add_menu_section_title(
 		menu_container,
-		"AI 미로"
+		"자동 미로"
 	)
 
 
@@ -729,7 +729,7 @@ func create_main_menu(parent: Node) -> void:
 	)
 
 	generate_maze_button.text = (
-		"✦  AI 미로 생성"
+		"✦ 미로 생성"
 	)
 
 	_style_menu_button(
@@ -938,13 +938,13 @@ func set_generation_busy(busy: bool) -> void:
 		if busy:
 
 			generate_maze_button.text = (
-				"AI 생성 중..."
+				"미로 생성 중..."
 			)
 
 		else:
 
 			generate_maze_button.text = (
-				"AI 미로 생성"
+				"미로 생성"
 			)
 	
 

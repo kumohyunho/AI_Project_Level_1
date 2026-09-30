@@ -340,26 +340,28 @@ func validate_custom_maze() -> void:
 func generate_maze() -> void:
 	if _generation_in_progress:
 		return
+
 	_generation_in_progress = true
 	ui_manager.set_generation_busy(true)
-	ui_manager.set_menu_info("AI가 미로를 생성하고 검사하고 있습니다.\n잠시 기다려 주세요.")
-	var result: Dictionary = await game_manager.generate_maze()
+	ui_manager.set_menu_info("미로를 생성하고 있습니다.")
+
+	var result: Dictionary = game_manager.generate_maze()
+
 	_generation_in_progress = false
 	ui_manager.set_generation_busy(false)
 
 	if result.get("success", false):
-		var source_label: String = "Gemini 미로 생성 및 검사 완료!"
-		if result.get("source", "") == "test_fixture":
-			source_label = "연동 테스트 완료 (고정 미로 / 실제 AI 호출 없음)"
 		ui_manager.set_menu_info(
-			source_label
+			"DFS 미로 생성 및 검사 완료!"
 			+ "\n선택된 미로: " + str(result["maze_id"])
-			+ "\n복수 경로·열쇠/문 검사 통과. 게임 시작을 누르세요."
+			+ "\n게임 시작을 누르세요."
 		)
 	else:
-		var message: String = "AI 미로 생성 실패"
+		var message: String = "미로 생성 실패"
+
 		for error in result.get("errors", []):
 			message += "\n- " + str(error)
+
 		ui_manager.set_menu_info(message)
 
 
