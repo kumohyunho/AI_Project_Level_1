@@ -320,6 +320,10 @@ func continue_game(
 	# 시간
 	# =====================================================
 
+	var saved_mode: String = str(data.get("game_mode", "normal"))
+	game_manager.current_game_mode = saved_mode if saved_mode in ["normal", "fog", "stress"] else "normal"
+	game_manager.stress_manager.restore(data.get("stress_system", {}), game_manager.current_game_mode == "stress")
+
 	game_manager.timer_manager.start_timer(
 		int(
 			data["remaining_time"]

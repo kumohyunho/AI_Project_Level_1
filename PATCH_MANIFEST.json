@@ -1,0 +1,87 @@
+{
+  "base_repository": "kumohyunho/AI_Project_Level_1",
+  "base_commit": "e83272b71559c732898afdc4bc9ba9b8dc248ecb",
+  "feature": "stress_mode_selection",
+  "files": [
+	{
+	  "path": "STRESS_README.md",
+	  "action": "add",
+	  "sha256": "29a1ad28d1f6b246e1ee24c9803d7f4a982f0c4188fe47ac3886287cd5fb0ce7"
+	},
+	{
+	  "path": "assets/images/maze/torch.svg",
+	  "action": "add",
+	  "sha256": "e9a3d323113d00eabc1fc13cba0192290c75333a7b06a41165ad26e90107ee31"
+	},
+	{
+	  "path": "docs/STRESS_DESIGN.md",
+	  "action": "add",
+	  "sha256": "1fb0e02758fbe6823c0b6b989abf53555e76f8a67cef09156836b703bfe87572"
+	},
+	{
+	  "path": "docs/STRESS_TEST_REPORT.md",
+	  "action": "add",
+	  "sha256": "8ee3d1cb443bd11af3f6c6b1853b07675cd5d5452695e7427700bf1d6e306621"
+	},
+	{
+	  "path": "scripts/game_display.gd",
+	  "action": "replace",
+	  "sha256": "ae483a6e6c35421bfcda86b16115e8346f6d81673f8d0b6d719525d41ad0aa18"
+	},
+	{
+	  "path": "scripts/game_manager.gd",
+	  "action": "replace",
+	  "sha256": "bbc5b65384d6b68cc7fae1b78f53297391fc2bfad8229fee07d2247f0c1f7c96"
+	},
+	{
+	  "path": "scripts/game_session_manager.gd",
+	  "action": "replace",
+	  "sha256": "2217f0007c06d936620d5f80d09943a9b3d38ffc4a54faadcae0a8a7a0d59af7"
+	},
+	{
+	  "path": "scripts/main.gd",
+	  "action": "replace",
+	  "sha256": "229d0f5c336277d2e43fd060aed5832c95b5e387e26dce093455d923478d220b"
+	},
+	{
+	  "path": "scripts/maze_renderer.gd",
+	  "action": "replace",
+	  "sha256": "915c469003f5646b4900907992c2d5ecdf16837d04a0d96df57bd4d6016139ed"
+	},
+	{
+	  "path": "scripts/save_manager.gd",
+	  "action": "replace",
+	  "sha256": "efdfa4f8b8018a2f9f629dc4d6fd0b810bd5365dc9ad328bd917e9f46717a95b"
+	},
+	{
+	  "path": "scripts/stress_manager.gd",
+	  "action": "add",
+	  "sha256": "a58c719374a79564974b4633efe9c57540f85bbf332aad24be652a09fba7a9e4"
+	},
+	{
+	  "path": "scripts/torch_manager.gd",
+	  "action": "add",
+	  "sha256": "43e9ebcb65167e15c0f2ebf94d3e029aefb5e5b057e5177d08d01884b6aee447"
+	},
+	{
+	  "path": "scripts/ui_manager.gd",
+	  "action": "replace",
+	  "sha256": "af82141867dab465af209241af78c4f1e57dfaf929b84417c592404adc55b7dd"
+	},
+	{
+	  "path": "tests/test_mode_selection.gd",
+	  "action": "add",
+	  "sha256": "c144810651bf32b5bf4bf8d665ca67039ab85a57d786eae173899b84133cc4a0"
+	},
+	{
+	  "path": "tests/test_stress_system.gd",
+	  "action": "add",
+	  "sha256": "31165354f04a152868f29f16d6da7f3cd989f58ad599552d407bd303655ebf67"
+	},
+	{
+	  "path": "tests/test_stress_ui.gd",
+	  "action": "add",
+	  "sha256": "c4166061f4eb5e2228cd0a21a6f15f99f59d6c022f29e1e5c1cc77d74e9cd8e3"
+	}
+  ]
+}

@@ -82,6 +82,10 @@ var maze_creation_manager = preload(
 # =========================
 
 var best_record: int = -1
+var stress_manager = preload("res://scripts/stress_manager.gd").new()
+var session_maze_id: String = ""
+var current_game_mode: String = "normal"
+
 
 
 func _ready() -> void:
@@ -106,6 +110,8 @@ func _ready() -> void:
 	add_child(player_action_manager)
 	add_child(route_analysis_manager)
 	add_child(maze_creation_manager)
+	add_child(stress_manager)
+	stress_manager.setup(self)
 
 	player_controller.setup(
 		maze_manager,
@@ -129,12 +135,18 @@ func _ready() -> void:
 # 게임 시작
 # =========================
 
-func start_game() -> void:
+func start_game(mode: String = "normal") -> bool:
+	current_game_mode = mode if mode in ["normal", "fog", "stress"] else "normal"
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
 
-	session_manager.start_new_game(self)
+	stress_manager.stop_session()
+	var success: bool = session_manager.start_new_game(self)
+	if success:
+		session_maze_id = maze_registry.get_current_id()
+		stress_manager.start_session(current_game_mode == "stress")
 	state_changed.emit()
+	return success
 
 
 # =========================
@@ -145,9 +157,11 @@ func continue_game() -> bool:
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
 
+	stress_manager.stop_session()
 	var success: bool = session_manager.continue_game(self)
 
 	if success:
+		session_maze_id = maze_registry.get_current_id()
 		state_changed.emit()
 
 	return success
@@ -157,12 +171,12 @@ func continue_game() -> bool:
 # 저장
 # =========================
 
-func save_current_game() -> void:
-	session_manager.save_current_game(
-		self
-	)
+func save_current_game() -> bool:
+	var success: bool = session_manager.save_current_game(self)
 
 	state_changed.emit()
+
+	return success
 
 
 # =========================
@@ -171,9 +185,18 @@ func save_current_game() -> void:
 
 func move_player(
 	direction: Vector2i,
-	from_auto: bool = false
+	from_auto: bool = false,
+	from_stress: bool = false
 ) -> void:
 
+	if stress_manager.paused or not stress_manager.active:
+		return
+	if stress_manager.is_seizing and not from_stress:
+		return
+	if from_stress and not stress_manager.is_seizing:
+		return
+	if absi(direction.x) + absi(direction.y) != 1:
+		return
 	var changed: bool = player_action_manager.move_player(
 		self,
 		direction,
@@ -201,6 +224,8 @@ func check_exit() -> bool:
 	)
 
 	if finished:
+		stress_manager.stop_session()
+		auto_solver_manager.cancel_auto_solve()
 		game_finished.emit()
 		state_changed.emit()
 
@@ -223,6 +248,8 @@ func _on_time_up() -> void:
 	)
 
 	if finished:
+		stress_manager.stop_session()
+		auto_solver_manager.cancel_auto_solve()
 		game_finished.emit()
 
 	state_changed.emit()
@@ -233,6 +260,8 @@ func _on_time_up() -> void:
 # =========================
 
 func start_auto_solve() -> void:
+	if stress_manager.is_seizing or stress_manager.paused or not stress_manager.active:
+		return
 	auto_solver_manager.start_auto_solve(
 		self,
 		bfs_solver
@@ -315,8 +344,6 @@ func get_key_count() -> int:
 		key_door_manager.key_count
 	)
 
-
-
 func get_current_best_record() -> int:
 	return best_record
 
@@ -378,5 +405,17 @@ func get_route_analysis_text(
 
 
 func pause_game() -> void:
+	stress_manager.pause_session()
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.pause_timer()
+
+
+func resume_game() -> bool:
+	if not stress_manager.active or state_manager.is_finished:
+		return false
+	if session_maze_id != "":
+		maze_registry.select_maze(session_maze_id)
+	timer_manager.timer.paused = false
+	stress_manager.resume_session()
+	state_changed.emit()
+	return true

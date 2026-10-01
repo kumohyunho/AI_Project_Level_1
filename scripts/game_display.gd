@@ -91,4 +91,14 @@ func build_status_text(
 	# =====================================================
 
 
+	if not game_manager.stress_manager.enabled:
+		return result
+	var stress_system = game_manager.stress_manager
+	var stress_status: String = "정상"
+	if stress_system.is_seizing:
+		stress_status = "발작 %.1f초 · 조작 불가" % stress_system.remaining_seconds
+	elif stress_system.stress >= stress_system.MAX_STRESS:
+		stress_status = "발작 확률 30%/초"
+	result += "\n스트레스 : %d / 10 · %s" % [stress_system.stress, stress_status]
+	result += "\n횃불 : " + ("근처 · -2/초" if stress_system.torches.is_near(game_manager.get_player_position()) else "멀리 · +1/초")
 	return result

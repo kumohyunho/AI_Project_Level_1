@@ -35,6 +35,9 @@ var available_size: Vector2 = Vector2(
 # false = 일반 모드
 # true  = 시야 제한 모드
 var fog_enabled: bool = false
+var torch_positions: Array[Vector2i] = []
+var player_seizing: bool = false
+var torch_texture: Texture2D = preload("res://assets/images/maze/torch.svg")
 
 
 # =========================================================
@@ -400,6 +403,10 @@ func create_cell(
 			)
 
 
+	# 횃불은 시야 밖이면 위의 fog 분기에서 이미 반환되어 표시되지 않는다.
+	if torch_positions.has(cell_position):
+		add_texture(cell_control, torch_texture)
+
 	# =====================================================
 	# Layer 3
 	# 지나온 경로
@@ -433,6 +440,13 @@ func create_cell(
 			cell_control,
 			player_texture
 		)
+		if player_seizing:
+			var warning: ColorRect = ColorRect.new()
+			cell_control.add_child(warning)
+			warning.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			warning.color = Color(1.0, 0.1, 0.1, 0.30)
+			warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 
 
 # =========================================================
@@ -553,3 +567,8 @@ func set_available_size(
 	available_size = (
 		new_size
 	)
+
+
+func set_stress_visuals(positions: Array[Vector2i], seizing: bool) -> void:
+	torch_positions = positions.duplicate()
+	player_seizing = seizing

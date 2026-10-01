@@ -10,6 +10,7 @@ var menu_info_label: Label
 
 var start_button: Button
 var continue_button: Button
+var resume_button: Button
 var select_button: Button
 var record_button: Button
 var exit_button: Button
@@ -80,6 +81,7 @@ var menu_panel: PanelContainer
 
 const GAME_MODE_NORMAL: String = "normal"
 const GAME_MODE_FOG: String = "fog"
+const GAME_MODE_STRESS: String = "stress"
 
 var selected_game_mode: String = GAME_MODE_NORMAL
 
@@ -87,6 +89,7 @@ var mode_select_button: Button
 var mode_overlay: ColorRect
 var normal_mode_button: Button
 var fog_mode_button: Button
+var stress_mode_button: Button
 var mode_close_button: Button
 
 
@@ -225,18 +228,19 @@ func create_game_ui(parent: Node) -> void:
 	controls_label.text = (
 		"[ 조작 방법 ]\n"
 		+ "W/A/S/D : 이동    "
-		+ "F5 : 저장    "
+		+ "F5 : 저장하고 나가기    "
 		+ "B : BFS 자동 탐색    "
 		+ "ESC : 메뉴\n\n"
 		+ "[ 특수 요소 ]    "
 		+ "K : 열쇠    "
 		+ "D : 잠긴 문    "
 		+ "T : 이동 +5    "
-		+ "R : 시작 위치 복귀"
+		+ "R : 시작 위치 복귀\n"
+		+ "횃불 주변 3×3 : 스트레스 -2/초 · 발작 중 3초 조작 불가"
 	)
 
 	controls_label.autowrap_mode = (
-	TextServer.AUTOWRAP_OFF
+	TextServer.AUTOWRAP_WORD_SMART
 	)
 
 	# =====================================================
@@ -258,7 +262,7 @@ func create_game_ui(parent: Node) -> void:
 	)
 
 	status_label.autowrap_mode = (
-	TextServer.AUTOWRAP_OFF
+	TextServer.AUTOWRAP_WORD_SMART
 	)
 
 
@@ -625,6 +629,14 @@ func create_main_menu(parent: Node) -> void:
 	_style_menu_button(
 		continue_button
 	)
+
+	resume_button = Button.new()
+	first_row.add_child(resume_button)
+	resume_button.text = "현재 게임 복귀"
+	resume_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resume_button.disabled = true
+	_style_menu_button(resume_button)
+
 
 
 	# =====================================================
@@ -1511,7 +1523,7 @@ func create_mode_popup(parent: Control) -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	center.add_child(panel)
-	panel.custom_minimum_size = Vector2(420, 330)
+	panel.custom_minimum_size = Vector2(420, 410)
 
 	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.10, 0.105, 0.13, 0.99)
@@ -1558,6 +1570,12 @@ func create_mode_popup(parent: Control) -> void:
 	_style_menu_button(fog_mode_button, true)
 	fog_mode_button.pressed.connect(_on_fog_mode_pressed)
 
+	stress_mode_button = Button.new()
+	box.add_child(stress_mode_button)
+	stress_mode_button.text = "스트레스 모드"
+	_style_menu_button(stress_mode_button, true)
+	stress_mode_button.pressed.connect(_on_stress_mode_pressed)
+
 	mode_close_button = Button.new()
 	box.add_child(mode_close_button)
 	mode_close_button.text = "닫기"
@@ -1590,10 +1608,25 @@ func _on_fog_mode_pressed() -> void:
 
 
 
+func _on_stress_mode_pressed() -> void:
+	set_selected_game_mode(GAME_MODE_STRESS)
+	hide_mode_popup()
+
+
+func set_selected_game_mode(mode: String) -> void:
+	selected_game_mode = mode if mode in [GAME_MODE_NORMAL, GAME_MODE_FOG, GAME_MODE_STRESS] else GAME_MODE_NORMAL
+	var names: Dictionary = {GAME_MODE_NORMAL: "일반 모드", GAME_MODE_FOG: "시야 제한 모드", GAME_MODE_STRESS: "스트레스 모드"}
+	mode_select_button.text = "모드 선택 : " + str(names[selected_game_mode])
+
+
 func apply_selected_game_mode() -> void:
 	if maze_renderer == null:
 		return
 
+	var stress_hint: String = "\n횃불 주변 3×3 : 스트레스 -2/초 · 발작 중 3초 조작 불가"
+	controls_label.text = controls_label.text.replace(stress_hint, "")
+	if selected_game_mode == GAME_MODE_STRESS:
+		controls_label.text += stress_hint
 	if selected_game_mode == GAME_MODE_FOG:
 		maze_renderer.set_fog_enabled(true)
 	else:
