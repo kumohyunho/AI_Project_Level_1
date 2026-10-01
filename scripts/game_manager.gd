@@ -77,6 +77,10 @@ var maze_creation_manager = preload(
 	"res://scripts/maze_creation_manager.gd"
 ).new()
 
+var stage_mode_manager = preload(
+	"res://scripts/stage_mode_manager.gd"
+).new()
+
 # =========================
 # 현재 게임 데이터
 # =========================
@@ -110,6 +114,7 @@ func _ready() -> void:
 	add_child(player_action_manager)
 	add_child(route_analysis_manager)
 	add_child(maze_creation_manager)
+	add_child(stage_mode_manager)
 	add_child(stress_manager)
 	stress_manager.setup(self)
 
@@ -136,16 +141,70 @@ func _ready() -> void:
 # =========================
 
 func start_game(mode: String = "normal") -> bool:
-	current_game_mode = mode if mode in ["normal", "fog", "stress"] else "normal"
+
+	current_game_mode = (
+		mode
+		if mode in [
+			"normal",
+			"fog",
+			"stress",
+			"stage"
+		]
+		else "normal"
+	)
+
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
-
 	stress_manager.stop_session()
-	var success: bool = session_manager.start_new_game(self)
+
+	# =====================================================
+	# 연속 스테이지 모드
+	# 현재 등록된 generated_* 미로 중
+	# 중복 없이 무작위 3개를 선택한다.
+	# =====================================================
+
+	if current_game_mode == "stage":
+
+		if not stage_mode_manager.start_run(
+			self
+		):
+
+			state_manager.set_message(
+				stage_mode_manager.get_last_error()
+			)
+
+			state_changed.emit()
+
+			return false
+
+	else:
+
+		stage_mode_manager.stop_run()
+
+
+	var success: bool = (
+		session_manager.start_new_game(
+			self
+		)
+	)
+
+
 	if success:
-		session_maze_id = maze_registry.get_current_id()
-		stress_manager.start_session(current_game_mode == "stress")
+
+		session_maze_id = (
+			maze_registry.get_current_id()
+		)
+
+		# 스트레스 모드일 때만 스트레스 규칙 활성화.
+		# 일반 / 시야 제한 / 연속 스테이지는
+		# 이동 허용을 위해 비활성 세션만 시작한다.
+		stress_manager.start_session(
+			current_game_mode == "stress"
+		)
+
+
 	state_changed.emit()
+
 	return success
 
 
@@ -154,15 +213,34 @@ func start_game(mode: String = "normal") -> bool:
 # =========================
 
 func continue_game() -> bool:
+
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
 
 	stress_manager.stop_session()
-	var success: bool = session_manager.continue_game(self)
+	stage_mode_manager.stop_run()
+
+	var success: bool = (
+		session_manager.continue_game(
+			self
+		)
+	)
+
 
 	if success:
-		session_maze_id = maze_registry.get_current_id()
+
+		session_maze_id = (
+			maze_registry.get_current_id()
+		)
+
+		# 연속 스테이지 복원은 GameSessionManager에서
+		# 저장된 stage_system 데이터를 이용해 처리한다.
+		if current_game_mode != "stage":
+			stage_mode_manager.stop_run()
+
+
 		state_changed.emit()
+
 
 	return success
 
@@ -217,19 +295,155 @@ func move_player(
 # =========================
 
 func check_exit() -> bool:
+
 	var finished: bool = (
 		result_manager.check_exit(
 			self
 		)
 	)
 
-	if finished:
-		stress_manager.stop_session()
-		auto_solver_manager.cancel_auto_solve()
-		game_finished.emit()
+
+	if not finished:
+
+		return false
+
+
+	stress_manager.stop_session()
+	auto_solver_manager.cancel_auto_solve()
+
+
+	# =====================================================
+	# 연속 스테이지
+	#
+	# 마지막 스테이지가 아니라면 결과 팝업을 띄우지 않고
+	# 즉시 다음 스테이지를 새 게임 상태로 시작한다.
+	# =====================================================
+
+	if (
+		current_game_mode == "stage"
+		and stage_mode_manager.active
+		and stage_mode_manager.has_next_stage()
+	):
+
+		var cleared_stage: int = (
+			stage_mode_manager.get_stage_number()
+		)
+
+		var total_stages: int = (
+			stage_mode_manager.get_total_stages()
+		)
+
+		# =================================================
+		# 현재 남은 시간을 다음 스테이지로 그대로 전달
+		# ResultManager가 타이머를 정지하지만
+		# remaining_time 값 자체는 유지된다.
+		# =================================================
+
+		var carried_time: int = (
+			timer_manager.remaining_time
+		)
+
+
+		if not stage_mode_manager.advance_stage(
+			self
+		):
+
+			state_manager.finish_game(
+				"다음 스테이지를 불러올 수 없습니다."
+			)
+
+			stage_mode_manager.stop_run()
+
+			game_finished.emit()
+			state_changed.emit()
+
+			return true
+
+
+		var success: bool = (
+			session_manager.start_new_game(
+				self,
+				carried_time,
+				false
+			)
+		)
+
+
+		if not success:
+
+			stage_mode_manager.stop_run()
+
+			game_finished.emit()
+			state_changed.emit()
+
+			return true
+
+
+		session_maze_id = (
+			maze_registry.get_current_id()
+		)
+
+
+		# 연속 스테이지 자체는 스트레스 규칙을 사용하지 않는다.
+		stress_manager.start_session(
+			false
+		)
+
+
+		print(
+			"연속 스테이지 클리어: ",
+			cleared_stage,
+			" / ",
+			total_stages,
+			" -> 다음 스테이지: ",
+			maze_registry.get_current_id()
+		)
+
+
 		state_changed.emit()
 
-	return finished
+		return true
+
+
+	# =====================================================
+	# 연속 스테이지 마지막 스테이지 완료
+	# =====================================================
+
+	if (
+		current_game_mode == "stage"
+		and stage_mode_manager.active
+	):
+
+		var result_detail: String = (
+			state_manager.message
+		)
+
+		var total_stages: int = (
+			stage_mode_manager.get_total_stages()
+		)
+
+
+		stage_mode_manager.finish_run()
+
+
+		state_manager.finish_game(
+			"연속 스테이지 완료!"
+			+ "\n총 "
+			+ str(total_stages)
+			+ "개 스테이지를 모두 클리어했습니다."
+			+ (
+				"\n"
+				+ result_detail
+				if result_detail != ""
+				else ""
+			)
+		)
+
+
+	game_finished.emit()
+	state_changed.emit()
+
+	return true
 
 
 # =========================
@@ -241,16 +455,25 @@ func _on_time_changed() -> void:
 
 
 func _on_time_up() -> void:
+
 	var finished: bool = (
 		result_manager.handle_time_up(
 			self
 		)
 	)
 
+
 	if finished:
+
 		stress_manager.stop_session()
 		auto_solver_manager.cancel_auto_solve()
+
+		if current_game_mode == "stage":
+
+			stage_mode_manager.stop_run()
+
 		game_finished.emit()
+
 
 	state_changed.emit()
 
@@ -285,7 +508,7 @@ func change_maze(
 	):
 		return
 
-	start_game()
+	start_game("normal")
 
 
 func register_maze(
@@ -401,6 +624,41 @@ func get_route_analysis_text(
 	return route_analysis_manager.build_result_text(
 		self,
 		completed
+	)
+
+
+func is_stage_mode() -> bool:
+
+	return (
+		current_game_mode == "stage"
+	)
+
+
+func get_stage_number() -> int:
+
+	return (
+		stage_mode_manager.get_stage_number()
+	)
+
+
+func get_total_stages() -> int:
+
+	return (
+		stage_mode_manager.get_total_stages()
+	)
+
+
+func get_stage_id() -> String:
+
+	return (
+		stage_mode_manager.get_current_stage_id()
+	)
+
+
+func get_stage_sequence_text() -> String:
+
+	return (
+		stage_mode_manager.get_stage_sequence_text()
 	)
 
 

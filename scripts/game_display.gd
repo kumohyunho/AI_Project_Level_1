@@ -12,10 +12,28 @@ func build_status_text(
 	# 현재 미로
 	# =====================================================
 
-	result += (
-		"현재 미로 : "
-		+ game_manager.get_current_maze_id()
-	)
+	if game_manager.is_stage_mode():
+
+		result += (
+			"스테이지 : "
+			+ str(
+				game_manager.get_stage_number()
+			)
+			+ " / "
+			+ str(
+				game_manager.get_total_stages()
+			)
+			+ "  ("
+			+ game_manager.get_current_maze_id()
+			+ ")"
+		)
+
+	else:
+
+		result += (
+			"현재 미로 : "
+			+ game_manager.get_current_maze_id()
+		)
 
 
 	# =====================================================

@@ -59,6 +59,7 @@ func save_game(
 	var data: Dictionary = {
 		"game_mode": game_manager.current_game_mode,
 		"stress_system": game_manager.stress_manager.serialize(),
+		"stage_system": game_manager.stage_mode_manager.serialize(),
 
 		"maze_id":
 			game_manager.get_current_maze_id(),

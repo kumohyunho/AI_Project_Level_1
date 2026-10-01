@@ -6,10 +6,13 @@ extends Node
 # =========================================================
 
 func start_new_game(
-	game_manager
+	game_manager,
+	timer_seconds: int = 60,
+	clear_existing_save: bool = true
 ) -> bool:
 
-	game_manager.save_manager.delete_save()
+	if clear_existing_save:
+		game_manager.save_manager.delete_save()
 
 
 	game_manager.state_manager.reset()
@@ -89,7 +92,7 @@ func start_new_game(
 
 
 	game_manager.timer_manager.start_timer(
-		60
+		maxi(timer_seconds, 0)
 	)
 
 
@@ -321,8 +324,43 @@ func continue_game(
 	# =====================================================
 
 	var saved_mode: String = str(data.get("game_mode", "normal"))
-	game_manager.current_game_mode = saved_mode if saved_mode in ["normal", "fog", "stress"] else "normal"
-	game_manager.stress_manager.restore(data.get("stress_system", {}), game_manager.current_game_mode == "stress")
+	game_manager.current_game_mode = (
+		saved_mode
+		if saved_mode in [
+			"normal",
+			"fog",
+			"stress",
+			"stage"
+		]
+		else "normal"
+	)
+	game_manager.stress_manager.restore(
+		data.get("stress_system", {}),
+		game_manager.current_game_mode == "stress"
+	)
+
+	# =====================================================
+	# 연속 스테이지 저장 정보 복원
+	# =====================================================
+
+	if game_manager.current_game_mode == "stage":
+
+		if not game_manager.stage_mode_manager.restore_run(
+			game_manager,
+			data.get("stage_system", {}),
+			maze_id
+		):
+
+			game_manager.state_manager.set_message(
+				game_manager.stage_mode_manager.get_last_error()
+			)
+
+			return false
+
+	else:
+
+		game_manager.stage_mode_manager.stop_run()
+
 
 	game_manager.timer_manager.start_timer(
 		int(

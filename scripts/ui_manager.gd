@@ -82,6 +82,7 @@ var menu_panel: PanelContainer
 const GAME_MODE_NORMAL: String = "normal"
 const GAME_MODE_FOG: String = "fog"
 const GAME_MODE_STRESS: String = "stress"
+const GAME_MODE_STAGE: String = "stage"
 
 var selected_game_mode: String = GAME_MODE_NORMAL
 
@@ -90,6 +91,7 @@ var mode_overlay: ColorRect
 var normal_mode_button: Button
 var fog_mode_button: Button
 var stress_mode_button: Button
+var stage_mode_button: Button
 var mode_close_button: Button
 
 
@@ -1523,7 +1525,7 @@ func create_mode_popup(parent: Control) -> void:
 
 	var panel: PanelContainer = PanelContainer.new()
 	center.add_child(panel)
-	panel.custom_minimum_size = Vector2(420, 410)
+	panel.custom_minimum_size = Vector2(440, 485)
 
 	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
 	panel_style.bg_color = Color(0.10, 0.105, 0.13, 0.99)
@@ -1576,6 +1578,22 @@ func create_mode_popup(parent: Control) -> void:
 	_style_menu_button(stress_mode_button, true)
 	stress_mode_button.pressed.connect(_on_stress_mode_pressed)
 
+	stage_mode_button = Button.new()
+	box.add_child(stage_mode_button)
+	stage_mode_button.text = "연속 스테이지 모드"
+	_style_menu_button(stage_mode_button, true)
+	stage_mode_button.pressed.connect(_on_stage_mode_pressed)
+
+	var stage_description: Label = Label.new()
+	box.add_child(stage_description)
+	stage_description.text = "생성된 미로 중 무작위 3개 · 총 제한시간 60초"
+	stage_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stage_description.add_theme_font_size_override("font_size", 12)
+	stage_description.add_theme_color_override(
+		"font_color",
+		Color(0.58, 0.62, 0.72, 1.0)
+	)
+
 	mode_close_button = Button.new()
 	box.add_child(mode_close_button)
 	mode_close_button.text = "닫기"
@@ -1613,24 +1631,76 @@ func _on_stress_mode_pressed() -> void:
 	hide_mode_popup()
 
 
+func _on_stage_mode_pressed() -> void:
+	set_selected_game_mode(GAME_MODE_STAGE)
+	hide_mode_popup()
+
+
 func set_selected_game_mode(mode: String) -> void:
-	selected_game_mode = mode if mode in [GAME_MODE_NORMAL, GAME_MODE_FOG, GAME_MODE_STRESS] else GAME_MODE_NORMAL
-	var names: Dictionary = {GAME_MODE_NORMAL: "일반 모드", GAME_MODE_FOG: "시야 제한 모드", GAME_MODE_STRESS: "스트레스 모드"}
-	mode_select_button.text = "모드 선택 : " + str(names[selected_game_mode])
+	selected_game_mode = (
+		mode
+		if mode in [
+			GAME_MODE_NORMAL,
+			GAME_MODE_FOG,
+			GAME_MODE_STRESS,
+			GAME_MODE_STAGE
+		]
+		else GAME_MODE_NORMAL
+	)
+
+	var names: Dictionary = {
+		GAME_MODE_NORMAL: "일반 모드",
+		GAME_MODE_FOG: "시야 제한 모드",
+		GAME_MODE_STRESS: "스트레스 모드",
+		GAME_MODE_STAGE: "연속 스테이지 모드"
+	}
+
+	mode_select_button.text = (
+		"모드 선택 : "
+		+ str(
+			names[selected_game_mode]
+		)
+	)
 
 
 func apply_selected_game_mode() -> void:
 	if maze_renderer == null:
 		return
 
-	var stress_hint: String = "\n횃불 주변 3×3 : 스트레스 -2/초 · 발작 중 3초 조작 불가"
-	controls_label.text = controls_label.text.replace(stress_hint, "")
+	var stress_hint: String = (
+		"\n횃불 주변 3×3 : 스트레스 -2/초 · 발작 중 3초 조작 불가"
+	)
+
+	var stage_hint: String = (
+		"\n연속 스테이지 : 생성 미로 중 무작위 3개 · 남은 시간 유지"
+	)
+
+	controls_label.text = (
+		controls_label.text
+		.replace(
+			stress_hint,
+			""
+		)
+		.replace(
+			stage_hint,
+			""
+		)
+	)
+
 	if selected_game_mode == GAME_MODE_STRESS:
 		controls_label.text += stress_hint
+
+	if selected_game_mode == GAME_MODE_STAGE:
+		controls_label.text += stage_hint
+
 	if selected_game_mode == GAME_MODE_FOG:
-		maze_renderer.set_fog_enabled(true)
+		maze_renderer.set_fog_enabled(
+			true
+		)
 	else:
-		maze_renderer.set_fog_enabled(false)
+		maze_renderer.set_fog_enabled(
+			false
+		)
 
 
 

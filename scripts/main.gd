@@ -428,9 +428,17 @@ func _on_game_finished() -> void:
 
 	if completed:
 
-		title = (
-			"미로 탈출 성공!"
-		)
+		if game_manager.current_game_mode == "stage":
+
+			title = (
+				"연속 스테이지 완료!"
+			)
+
+		else:
+
+			title = (
+				"미로 탈출 성공!"
+			)
 
 	else:
 

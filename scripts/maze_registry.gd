@@ -60,3 +60,26 @@ func get_current_id() -> String:
 
 func get_current_path() -> String:
 	return current_maze_path
+
+
+# =========================================================
+# 등록된 미로 조회
+# =========================================================
+
+func has_maze(maze_id: String) -> bool:
+	return maze_paths.has(maze_id)
+
+
+func get_registered_ids() -> Array[String]:
+	return maze_order.duplicate()
+
+
+func get_generated_ids() -> Array[String]:
+	var result: Array[String] = []
+
+	for maze_id: String in maze_order:
+		if maze_id.begins_with("generated_"):
+			if maze_paths.has(maze_id):
+				result.append(maze_id)
+
+	return result
