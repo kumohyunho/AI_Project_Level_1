@@ -51,6 +51,7 @@ func build_status_text(
 		game_manager.get_current_best_record()
 	)
 
+
 	if best_record == -1:
 
 		result += (
@@ -66,40 +67,28 @@ func build_status_text(
 
 
 	# =====================================================
-	# 열쇠 상태
-	# =====================================================
-
-	if game_manager.get_has_key():
-
-		result += (
-			"\n열쇠 : 보유"
-		)
-
-	else:
-
-		result += (
-			"\n열쇠 : 없음"
-		)
-
-
-	# =====================================================
-	# 일반 게임 메시지만 HUD에 출력
+	# 열쇠
 	#
-	# 게임 종료 메시지는 Result Popup이 담당
+	# bool 대신 실제 개수 출력
 	# =====================================================
 
-	if not game_manager.get_is_finished():
-
-		var message: String = (
-			game_manager.get_message()
+	result += (
+		"\n열쇠 : "
+		+ str(
+			game_manager.get_key_count()
 		)
+		+ "개"
+	)
 
-		if message != "":
 
-			result += (
-				"\n\n"
-				+ message
-			)
+	# =====================================================
+	# 중요
+	#
+	# 여기에는 state_manager.message를 추가하지 않는다.
+	#
+	# 열쇠 획득 / 문 개방 / 함정 메시지가 HUD 줄 수를
+	# 증가시키면서 미로 크기를 줄이는 문제를 방지한다.
+	# =====================================================
 
 
 	return result

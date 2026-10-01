@@ -37,10 +37,10 @@ func analyze(game_manager) -> Dictionary:
 		return result
 
 	var optimal_path: Array[Vector2i] = (
-		game_manager.bfs_solver.find_path(
-			analysis_maze,
-			analysis_maze.start_position,
-			false
+	game_manager.bfs_solver.find_path(
+		analysis_maze,
+		analysis_maze.start_position,
+		0
 		)
 	)
 

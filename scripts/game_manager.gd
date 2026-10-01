@@ -309,6 +309,11 @@ func get_remaining_time() -> int:
 func get_has_key() -> bool:
 	return key_door_manager.has_key
 
+func get_key_count() -> int:
+
+	return (
+		key_door_manager.key_count
+	)
 
 func get_current_best_record() -> int:
 	return best_record
