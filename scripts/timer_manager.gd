@@ -35,6 +35,7 @@ func pause_timer() -> void:
 	timer.paused = true
 
 
+
 func stop_timer() -> void:
 	timer.stop()
 	timer.paused = false

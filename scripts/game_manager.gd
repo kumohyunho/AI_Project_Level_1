@@ -69,6 +69,10 @@ var player_action_manager = preload(
 	"res://scripts/player_action_manager.gd"
 ).new()
 
+var route_analysis_manager = preload(
+	"res://scripts/route_analysis_manager.gd"
+).new()
+
 var maze_creation_manager = preload(
 	"res://scripts/maze_creation_manager.gd"
 ).new()
@@ -100,6 +104,7 @@ func _ready() -> void:
 	add_child(session_manager)
 	add_child(result_manager)
 	add_child(player_action_manager)
+	add_child(route_analysis_manager)
 	add_child(maze_creation_manager)
 
 	player_controller.setup(
@@ -289,6 +294,10 @@ func get_move_count() -> int:
 	return player_controller.move_count
 
 
+func get_step_count() -> int:
+	return player_controller.step_count
+
+
 func get_visited_path() -> Array[Vector2i]:
 	return player_controller.visited_path
 
@@ -342,6 +351,22 @@ func generate_maze() -> Dictionary:
 func get_custom_maze_folder() -> String:
 	return (
 		maze_creation_manager.get_custom_folder_path()
+	)
+
+
+func get_route_analysis() -> Dictionary:
+	return route_analysis_manager.analyze(
+		self
+	)
+
+
+func get_route_analysis_text(
+	completed: bool
+) -> String:
+
+	return route_analysis_manager.build_result_text(
+		self,
+		completed
 	)
 
 

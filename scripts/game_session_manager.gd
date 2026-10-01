@@ -156,6 +156,19 @@ func continue_game(game_manager) -> bool:
 	)
 
 
+	# 실제 이동 횟수
+	# 이전 버전 저장 파일에는 step_count가 없을 수 있으므로
+	# move_count를 대체값으로 사용한다.
+	if data.has("step_count"):
+		game_manager.player_controller.step_count = int(
+			data["step_count"]
+		)
+	else:
+		game_manager.player_controller.step_count = int(
+			data["move_count"]
+		)
+
+
 	# 열쇠 상태
 	game_manager.key_door_manager.has_key = bool(
 		data["has_key"]

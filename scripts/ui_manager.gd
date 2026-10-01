@@ -73,6 +73,24 @@ var result_menu_button: Button
 var menu_root: Control
 var menu_panel: PanelContainer
 
+
+# =========================================================
+# 게임 모드
+# =========================================================
+
+const GAME_MODE_NORMAL: String = "normal"
+const GAME_MODE_FOG: String = "fog"
+
+var selected_game_mode: String = GAME_MODE_NORMAL
+
+var mode_select_button: Button
+var mode_overlay: ColorRect
+var normal_mode_button: Button
+var fog_mode_button: Button
+var mode_close_button: Button
+
+
+
 func create_game_ui(parent: Node) -> void:
 
 	# =====================================================
@@ -265,7 +283,7 @@ func create_game_ui(parent: Node) -> void:
 	)
 
 	create_result_popup(
-	game_root
+		game_root
 	)
 
 # =========================================================
@@ -344,7 +362,7 @@ func create_main_menu(parent: Node) -> void:
 
 	menu_panel.custom_minimum_size = Vector2(
 		560,
-		650
+		710
 	)
 
 
@@ -527,6 +545,34 @@ func create_main_menu(parent: Node) -> void:
 	menu_info_label.add_theme_font_size_override(
 		"font_size",
 		16
+	)
+
+
+	# =====================================================
+	# 모드 선택
+	# =====================================================
+
+	mode_select_button = Button.new()
+
+	menu_container.add_child(
+		mode_select_button
+	)
+
+	mode_select_button.text = (
+		"모드 선택 : 일반 모드"
+	)
+
+	mode_select_button.custom_minimum_size = Vector2(
+		0,
+		44
+	)
+
+	_style_menu_button(
+		mode_select_button
+	)
+
+	mode_select_button.pressed.connect(
+		show_mode_popup
 	)
 
 
@@ -772,6 +818,11 @@ func create_main_menu(parent: Node) -> void:
 	)
 
 
+	create_mode_popup(
+		menu_root
+	)
+
+
 # =========================================================
 # 메인 메뉴 표시
 # =========================================================
@@ -779,11 +830,10 @@ func create_main_menu(parent: Node) -> void:
 func show_menu() -> void:
 
 	hide_result_popup()
-
+	hide_mode_popup()
 
 	if game_root != null:
 		game_root.visible = false
-
 
 	if menu_root != null:
 		menu_root.visible = true
@@ -796,11 +846,12 @@ func show_menu() -> void:
 func show_game() -> void:
 
 	hide_result_popup()
+	hide_mode_popup()
 
+	apply_selected_game_mode()
 
 	if menu_root != null:
 		menu_root.visible = false
-
 
 	if game_root != null:
 		game_root.visible = true
@@ -1437,6 +1488,116 @@ func hide_result_popup() -> void:
 		return
 
 	result_overlay.visible = false
+
+
+
+
+func create_mode_popup(parent: Control) -> void:
+	mode_overlay = ColorRect.new()
+	parent.add_child(mode_overlay)
+
+	mode_overlay.set_anchors_and_offsets_preset(
+		Control.PRESET_FULL_RECT
+	)
+	mode_overlay.color = Color(0.0, 0.0, 0.0, 0.60)
+	mode_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	mode_overlay.visible = false
+
+	var center: CenterContainer = CenterContainer.new()
+	mode_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(
+		Control.PRESET_FULL_RECT
+	)
+
+	var panel: PanelContainer = PanelContainer.new()
+	center.add_child(panel)
+	panel.custom_minimum_size = Vector2(420, 330)
+
+	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.10, 0.105, 0.13, 0.99)
+	panel_style.border_width_left = 1
+	panel_style.border_width_top = 1
+	panel_style.border_width_right = 1
+	panel_style.border_width_bottom = 1
+	panel_style.border_color = Color(0.38, 0.42, 0.52, 1.0)
+	panel_style.corner_radius_top_left = 18
+	panel_style.corner_radius_top_right = 18
+	panel_style.corner_radius_bottom_left = 18
+	panel_style.corner_radius_bottom_right = 18
+	panel_style.content_margin_left = 30
+	panel_style.content_margin_right = 30
+	panel_style.content_margin_top = 25
+	panel_style.content_margin_bottom = 25
+	panel.add_theme_stylebox_override("panel", panel_style)
+
+	var box: VBoxContainer = VBoxContainer.new()
+	panel.add_child(box)
+	box.add_theme_constant_override("separation", 16)
+
+	var title: Label = Label.new()
+	box.add_child(title)
+	title.text = "게임 모드 선택"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+
+	var description: Label = Label.new()
+	box.add_child(description)
+	description.text = "플레이할 게임 모드를 선택하세요."
+	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	description.add_theme_font_size_override("font_size", 14)
+
+	normal_mode_button = Button.new()
+	box.add_child(normal_mode_button)
+	normal_mode_button.text = "일반 모드"
+	_style_menu_button(normal_mode_button)
+	normal_mode_button.pressed.connect(_on_normal_mode_pressed)
+
+	fog_mode_button = Button.new()
+	box.add_child(fog_mode_button)
+	fog_mode_button.text = "시야 제한 모드"
+	_style_menu_button(fog_mode_button, true)
+	fog_mode_button.pressed.connect(_on_fog_mode_pressed)
+
+	mode_close_button = Button.new()
+	box.add_child(mode_close_button)
+	mode_close_button.text = "닫기"
+	_style_menu_button(mode_close_button)
+	mode_close_button.pressed.connect(hide_mode_popup)
+
+
+func show_mode_popup() -> void:
+	if mode_overlay == null:
+		return
+	mode_overlay.visible = true
+
+
+func hide_mode_popup() -> void:
+	if mode_overlay == null:
+		return
+	mode_overlay.visible = false
+
+
+func _on_normal_mode_pressed() -> void:
+	selected_game_mode = GAME_MODE_NORMAL
+	mode_select_button.text = "모드 선택 : 일반 모드"
+	hide_mode_popup()
+
+
+func _on_fog_mode_pressed() -> void:
+	selected_game_mode = GAME_MODE_FOG
+	mode_select_button.text = "모드 선택 : 시야 제한 모드"
+	hide_mode_popup()
+
+
+
+func apply_selected_game_mode() -> void:
+	if maze_renderer == null:
+		return
+
+	if selected_game_mode == GAME_MODE_FOG:
+		maze_renderer.set_fog_enabled(true)
+	else:
+		maze_renderer.set_fog_enabled(false)
 
 
 

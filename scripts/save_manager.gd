@@ -29,6 +29,9 @@ func save_game(game_manager) -> bool:
 		"move_count":
 			game_manager.player_controller.move_count,
 
+		"step_count":
+			game_manager.player_controller.step_count,
+
 		"remaining_time":
 			game_manager.timer_manager.remaining_time,
 
@@ -77,7 +80,8 @@ func load_game() -> Dictionary:
 		return data as Dictionary
 
 	return {}
-	
+
+
 func delete_save() -> bool:
 	if not FileAccess.file_exists(SAVE_PATH):
 		return true

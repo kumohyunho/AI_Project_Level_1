@@ -389,6 +389,10 @@ func _on_game_finished() -> void:
 
 	var title: String = ""
 
+	var completed: bool = (
+		game_manager.get_remaining_time() > 0
+	)
+
 	var message: String = (
 		game_manager.get_message()
 	)
@@ -396,21 +400,35 @@ func _on_game_finished() -> void:
 
 	# =====================================================
 	# 성공 / 실패 판별
-	#
-	# 시간 초과라면 남은 시간이 0
-	# 정상 탈출이라면 0보다 큼
 	# =====================================================
 
-	if game_manager.get_remaining_time() <= 0:
+	if completed:
 
 		title = (
-			"시간 초과"
+			"미로 탈출 성공!"
 		)
 
 	else:
 
 		title = (
-			"미로 탈출 성공!"
+			"시간 초과"
+		)
+
+
+	# =====================================================
+	# 게임 종료 경로 분석
+	# =====================================================
+
+	var analysis_text: String = (
+		game_manager.get_route_analysis_text(
+			completed
+		)
+	)
+
+	if analysis_text != "":
+		message += (
+			"\n\n"
+			+ analysis_text
 		)
 
 
@@ -422,8 +440,8 @@ func _on_game_finished() -> void:
 		title,
 		message
 	)
-	
-	
+
+
 func _on_retry_pressed() -> void:
 
 	ui_manager.hide_result_popup()
