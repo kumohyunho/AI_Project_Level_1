@@ -315,6 +315,8 @@ func get_key_count() -> int:
 		key_door_manager.key_count
 	)
 
+
+
 func get_current_best_record() -> int:
 	return best_record
 
