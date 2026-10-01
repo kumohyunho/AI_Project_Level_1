@@ -3,13 +3,17 @@ extends Node
 
 const MAX_ATTEMPTS: int = 60
 const BRANCH_COUNT: int = 3
-
-# 기본 21×21 미로에서 필요한 최소 탈출 이동 수
 const MIN_ESCAPE_STEPS: int = 30
-
-# 우회 구간이 너무 짧아지지 않도록 설정
-# 논리 셀 사이 3번 이동 = 화면 격자에서 6칸 이동
 const MIN_BRANCH_SPAN: int = 3
+
+# T와 R을 합친 최대 함정 개수
+const MAX_TOTAL_TRAPS: int = 5
+
+# 실제 화면 격자 기준
+const MIN_KEY_DISTANCE: int = 8
+const MIN_TRAP_DISTANCE: int = 6
+
+const SPECIAL_PLACEMENT_ATTEMPTS: int = 32
 
 const DIRECTIONS: Array[Vector2i] = [
 	Vector2i.UP,
@@ -18,13 +22,17 @@ const DIRECTIONS: Array[Vector2i] = [
 	Vector2i.RIGHT
 ]
 
+var _requested_trap_total: int = 2
+
+# =========================
+# 미로 생성 진입점
+# =========================
 
 func generate_maze(
 	width: int = 21,
 	height: int = 21
 ) -> Array[String]:
 
-	# 세 우회 구간을 배치할 공간 확보
 	width = maxi(width, 15)
 	height = maxi(height, 15)
 
@@ -34,16 +42,15 @@ func generate_maze(
 	if height % 2 == 0:
 		height += 1
 
+	# 재시도하더라도 이번에 결정한 함정 개수는 유지
+	_requested_trap_total = randi_range(2, MAX_TOTAL_TRAPS)
+
 	for attempt in range(MAX_ATTEMPTS):
-		var lines: Array[String] = _generate_once(
-			width,
-			height
-		)
+		var lines: Array[String] = _generate_once(width, height)
 
 		if not lines.is_empty():
 			return lines
 
-	# 조건을 만족하지 못한 결과는 반환하지 않음
 	return []
 
 
@@ -55,7 +62,6 @@ func _generate_once(
 	var columns: int = int((width - 1) / 2)
 	var rows: int = int((height - 1) / 2)
 
-	# graph[셀] = 연결된 이웃 셀 목록
 	var graph: Dictionary = {}
 	var cells: Array[Vector2i] = []
 
@@ -72,7 +78,7 @@ func _generate_once(
 	# 1. 랜덤 DFS로 기본 트리 구성
 	_build_tree(graph, start)
 
-	# 2. 출구 후보와 S → E 경로 수집
+	# 2. 출구 후보와 기준 경로 수집
 	var candidates: Array = []
 	var longest: int = 0
 
@@ -80,7 +86,7 @@ func _generate_once(
 		if cell == start:
 			continue
 
-		# 출구는 사방에 이웃 셀이 있는 위치만 사용
+		# 출구는 사방에 이웃 셀이 있는 위치에서 선택
 		if (
 			cell.x <= 0
 			or cell.x >= columns - 1
@@ -102,7 +108,6 @@ func _generate_once(
 			"path": route
 		})
 
-	# 비교적 긴 경로 중에서 랜덤 선택
 	var minimum_length: int = maxi(
 		14,
 		int(longest * 0.70)
@@ -126,11 +131,22 @@ func _generate_once(
 	var exit: Vector2i = selected["exit"]
 	var main_path: Array[Vector2i] = selected["path"]
 
-	# 3. 초반·중반·후반에 독립적인 우회 구간 추가
-	if not _add_distributed_loops(graph, cells, main_path, exit):
+	# 3. 기준 경로와 세 우회 경로 보호
+	var protected_cells: Dictionary = {}
+
+	for cell in main_path:
+		protected_cells[cell] = true
+
+	if not _add_distributed_loops(
+		graph,
+		cells,
+		main_path,
+		exit,
+		protected_cells
+	):
 		return []
 
-	# 4. 출구 입구 수를 정확히 1~4개로 설정
+	# 4. 출구 입구 수 설정
 	var entrance_count: int = randi_range(1, 4)
 	var previous: Vector2i = main_path[main_path.size() - 2]
 
@@ -141,37 +157,33 @@ func _generate_once(
 		entrance_count
 	)
 
-	# 5. E를 거치지 않고도 각 입구에 접근 가능하도록 연결
+	# 5. 출구를 거치지 않고 각 구역에 접근하도록 연결
 	if not _connect_without_exit(graph, cells, start, exit):
 		return []
 
-	# 막다른 구역과 한 통로에만 의존하는 구역 보완
 	if not _make_all_regions_useful(graph, cells, exit):
 		return []
 
-	# 연결 보완 후 실제 최단 경로를 다시 검사
+	# 6. 최단 이동 거리 검사
 	var shortest: Array[Vector2i] = _find_path(
 		graph,
 		start,
 		exit
-		)
-	
+	)
+
 	if shortest.is_empty():
 		return []
 
-	# 논리 셀 사이 이동 1회 = 화면 격자 이동 2회
 	var shortest_steps: int = (shortest.size() - 1) * 2
-
-	# 작은 미로는 거리 기준을 완화
 	var minimum_steps: int = mini(
 		MIN_ESCAPE_STEPS,
 		width + height - 12
-		)
+	)
 
 	if shortest_steps < minimum_steps:
 		return []
 
-	# 6. 최종 입구 검사
+	# 7. 출구 입구 검사
 	var entrances: Array = graph[exit]
 
 	if entrances.size() != entrance_count:
@@ -181,10 +193,36 @@ func _generate_once(
 	forbidden[exit] = true
 
 	for entrance in entrances:
-		if _find_path(graph, start, entrance, forbidden).is_empty():
+		if _find_path(
+			graph,
+			start,
+			entrance,
+			forbidden
+		).is_empty():
 			return []
 
-	return _to_lines(graph, cells, start, exit, width, height)
+	# 8. K·D·T·R 배치
+	var special: Dictionary = _place_special_cells(
+		graph,
+		cells,
+		main_path,
+		start,
+		exit,
+		protected_cells
+	)
+
+	if special.is_empty():
+		return []
+
+	return _to_lines(
+		graph,
+		cells,
+		start,
+		exit,
+		width,
+		height,
+		special
+	)
 
 
 # =========================
@@ -223,14 +261,15 @@ func _build_tree(
 
 
 # =========================
-# 초반·중반·후반 우회 구간 구성
+# 초반·중반·후반 우회 구간
 # =========================
 
 func _add_distributed_loops(
 	graph: Dictionary,
 	cells: Array[Vector2i],
 	main_path: Array[Vector2i],
-	exit: Vector2i
+	exit: Vector2i,
+	protected_cells: Dictionary
 ) -> bool:
 
 	var path_indices: Dictionary = {}
@@ -238,11 +277,9 @@ func _add_distributed_loops(
 	for i in range(main_path.size()):
 		path_indices[main_path[i]] = i
 
-	# 각 구간에서 사용할 연결 후보
 	var groups: Array = [[], [], []]
 
 	for cell in cells:
-		# 같은 연결을 중복 검사하지 않음
 		for direction in [
 			Vector2i.RIGHT,
 			Vector2i.DOWN
@@ -255,14 +292,12 @@ func _add_distributed_loops(
 			if graph[cell].has(next):
 				continue
 
-			# 현재는 트리이므로 두 셀 사이 경로는 하나
 			var tree_path: Array[Vector2i] = _find_path(
 				graph,
 				cell,
 				next
 			)
 
-			# 출구 주변 연결은 중간 우회 구간으로 인정하지 않음
 			if tree_path.has(exit):
 				continue
 
@@ -275,7 +310,6 @@ func _add_distributed_loops(
 					left = mini(left, index)
 					right = maxi(right, index)
 
-			# 시작점과 출구 자체는 분기 구간에서 제외
 			if left < 1 or right >= main_path.size() - 1:
 				continue
 
@@ -292,7 +326,6 @@ func _add_distributed_loops(
 				float(right - 1) * BRANCH_COUNT / usable
 			)
 
-			# 하나의 우회 구간은 한 영역 안에서 갈라지고 합쳐져야 함
 			if left_group != right_group:
 				continue
 
@@ -315,11 +348,9 @@ func _add_distributed_loops(
 
 		selected.append(choice)
 
-	# 각 영역에 연결 하나씩 추가
 	for choice in selected:
 		_link(graph, choice["a"], choice["b"])
 
-	# 실제 우회 경로가 기준 경로 내부를 공유하지 않는지 검사
 	var used_detour_cells: Dictionary = {}
 
 	for choice in selected:
@@ -331,7 +362,6 @@ func _add_distributed_loops(
 
 		var forbidden: Dictionary = {}
 
-		# 분기점·합류점을 제외한 기준 경로는 모두 통과 금지
 		for position in main_path:
 			if position != branch_start and position != branch_end:
 				forbidden[position] = true
@@ -346,7 +376,11 @@ func _add_distributed_loops(
 		if detour.size() < 2:
 			return false
 
-		# 서로 다른 우회 구간끼리 내부 통로를 공유하지 않음
+		# 우회 경로에 T·R 배치 금지
+		for cell in detour:
+			protected_cells[cell] = true
+
+		# 서로 다른 우회 구간의 내부 통로 중복 금지
 		for i in range(1, detour.size() - 1):
 			var position: Vector2i = detour[i]
 
@@ -359,7 +393,7 @@ func _add_distributed_loops(
 
 
 # =========================
-# 출구 입구 수: 정확히 1~4개
+# 출구 입구 수 설정
 # =========================
 
 func _set_exit_entrances(
@@ -369,7 +403,6 @@ func _set_exit_entrances(
 	required: int
 ) -> void:
 
-	# 기존 기준 경로의 마지막 연결은 유지
 	var others: Array[Vector2i] = []
 
 	for neighbor in _neighbors(graph, exit):
@@ -378,7 +411,6 @@ func _set_exit_entrances(
 
 	others.shuffle()
 
-	# 기존 출구 연결 해제
 	var old_neighbors: Array = graph[exit].duplicate()
 
 	for neighbor in old_neighbors:
@@ -386,6 +418,7 @@ func _set_exit_entrances(
 
 	graph[exit] = []
 
+	# 기준 경로의 마지막 연결 유지
 	_link(graph, exit, previous)
 
 	for i in range(required - 1):
@@ -393,7 +426,7 @@ func _set_exit_entrances(
 
 
 # =========================
-# 출구를 제외한 통로 연결 보완
+# 출구를 제외한 통로 연결
 # =========================
 
 func _connect_without_exit(
@@ -533,7 +566,8 @@ func _to_lines(
 	start: Vector2i,
 	exit: Vector2i,
 	width: int,
-	height: int
+	height: int,
+	special: Dictionary
 ) -> Array[String]:
 
 	var grid: Array = []
@@ -560,6 +594,14 @@ func _to_lines(
 
 			grid[passage.y][passage.x] = "."
 
+	# K·D·T·R 배치
+	for cell in special:
+		var x: int = cell.x * 2 + 1
+		var y: int = cell.y * 2 + 1
+
+		grid[y][x] = special[cell]
+
+	# 시작점과 출구 배치
 	grid[start.y * 2 + 1][start.x * 2 + 1] = "S"
 	grid[exit.y * 2 + 1][exit.x * 2 + 1] = "E"
 
@@ -577,7 +619,7 @@ func _to_lines(
 
 
 # =========================
-# 모든 구역을 대체 경로로 활용할 수 있도록 연결
+# 한 통로에만 의존하는 구역 보완
 # =========================
 
 func _make_all_regions_useful(
@@ -586,7 +628,6 @@ func _make_all_regions_useful(
 	exit: Vector2i
 ) -> bool:
 
-	# 출구를 제외하고 각 셀을 하나씩 막아 본다.
 	for blocked_cell in cells:
 		if blocked_cell == exit:
 			continue
@@ -595,7 +636,6 @@ func _make_all_regions_useful(
 		forbidden[exit] = true
 		forbidden[blocked_cell] = true
 
-		# 막지 않은 셀 하나를 탐색 시작점으로 사용
 		var root := Vector2i(-1, -1)
 
 		for cell in cells:
@@ -613,13 +653,11 @@ func _make_all_regions_useful(
 				forbidden
 			)
 
-			# 출구와 검사 중인 셀을 제외한 나머지가 모두 연결됨
 			if reachable.size() == cells.size() - 2:
 				break
 
 			var bridges: Array = []
 
-			# 연결된 영역과 분리된 영역 사이의 벽을 찾는다.
 			for cell in reachable:
 				for next in _neighbors(graph, cell):
 					if forbidden.has(next):
@@ -639,14 +677,11 @@ func _make_all_regions_useful(
 
 			_link(graph, selected[0], selected[1])
 
-			# 매번 도달 가능한 영역이 커지므로
-			# 같은 상태에서 계속 반복하지 않는다.
-
 	return true
 
 
 # =========================
-# 지정된 셀을 제외한 도달 영역 탐색
+# 지정 셀을 제외한 도달 영역
 # =========================
 
 func _reachable_without(
@@ -680,3 +715,270 @@ func _reachable_without(
 			queue.append(next)
 
 	return reachable
+
+
+# =========================
+# K·D·T·R 배치
+# =========================
+
+func _place_special_cells(
+	graph: Dictionary,
+	cells: Array[Vector2i],
+	main_path: Array[Vector2i],
+	start: Vector2i,
+	exit: Vector2i,
+	protected_cells: Dictionary
+) -> Dictionary:
+
+	if main_path.size() < 14:
+		return {}
+
+	var special: Dictionary = {}
+	var door_cells: Array[Vector2i] = []
+
+	# =========================
+	# 1. 기존 문 배치 유지
+	# =========================
+
+	for neighbor in graph[exit]:
+		door_cells.append(neighbor)
+
+	if door_cells.is_empty() or door_cells.has(start):
+		return {}
+
+	var locked_cells: Dictionary = {}
+
+	for cell in door_cells:
+		special[cell] = "D"
+		locked_cells[cell] = true
+
+	# 문을 통과하지 않고 탈출할 수 있으면 재생성
+	if not _find_path(
+		graph,
+		start,
+		exit,
+		locked_cells
+	).is_empty():
+		return {}
+
+	# =========================
+	# 2. 멀리 있는 열쇠 후보 탐색
+	# =========================
+
+	var forbidden: Dictionary = locked_cells.duplicate()
+	forbidden[exit] = true
+
+	var key_options: Array = []
+	var farthest_steps: int = 0
+
+	for cell in cells:
+		if cell == start or cell == exit:
+			continue
+
+		if special.has(cell):
+			continue
+
+		# 시작점과 출구 양쪽에서 최소 8칸 떨어진 위치
+		if (
+			_tile_distance(start, cell) < MIN_KEY_DISTANCE
+			or _tile_distance(exit, cell) < MIN_KEY_DISTANCE
+		):
+			continue
+
+		# 문 없이 이동 가능한 경로
+		var route: Array[Vector2i] = _find_path(
+			graph,
+			start,
+			cell,
+			forbidden
+		)
+
+		if route.is_empty():
+			continue
+
+		var steps: int = (route.size() - 1) * 2
+
+		farthest_steps = maxi(farthest_steps, steps)
+
+		key_options.append({
+			"cell": cell,
+			"steps": steps
+		})
+
+	if key_options.is_empty():
+		return {}
+
+	# 실제 이동 거리도 비교적 먼 후보 사용
+	var minimum_steps: int = maxi(
+		MIN_KEY_DISTANCE,
+		int(farthest_steps * 0.60)
+	)
+
+	var key_candidates: Array[Vector2i] = []
+
+	for option in key_options:
+		if int(option["steps"]) >= minimum_steps:
+			key_candidates.append(option["cell"])
+
+	key_candidates.shuffle()
+
+	# D=1이면 K=1, D>=2이면 K=D-1
+	var key_count: int = maxi(1, door_cells.size() - 1)
+
+	if key_candidates.size() < key_count:
+		return {}
+
+	var key_cells: Array[Vector2i] = []
+
+	for i in range(key_count):
+		var cell: Vector2i = key_candidates[i]
+		special[cell] = "K"
+		key_cells.append(cell)
+
+	# =========================
+	# 3. 함정 후보 수집
+	# =========================
+
+	var trap_candidates: Array[Vector2i] = []
+
+	for cell in cells:
+		if cell == start or cell == exit:
+			continue
+
+		if special.has(cell):
+			continue
+
+		# 기존 기준 경로와 세 우회 경로 보호
+		if protected_cells.has(cell):
+			continue
+
+		trap_candidates.append(cell)
+
+	# T와 R을 최소 하나씩 넣을 공간 필요
+	if trap_candidates.size() < 2:
+		return {}
+
+	var total_traps: int = _requested_trap_total
+
+	# 공간이 부족하면 함정을 줄이지 않고 미로를 재생성
+	if trap_candidates.size() < total_traps:
+		return {}
+
+	# =========================
+	# 4. 간격을 유지하며 T·R 배치
+	# =========================
+
+	for attempt in range(SPECIAL_PLACEMENT_ATTEMPTS):
+		trap_candidates.shuffle()
+
+		var result: Dictionary = special.duplicate()
+		var placed_traps: Array[Vector2i] = []
+
+		# T와 R이 각각 최소 1개가 되도록 분배
+		var desired_returns: int = randi_range(
+			1,
+			total_traps - 1
+		)
+
+		var blocked: Dictionary = {}
+		blocked[exit] = true
+
+		var return_count: int = 0
+
+		# 먼저 R 배치
+		for cell in trap_candidates:
+			if return_count >= desired_returns:
+				break
+
+			if not _has_trap_spacing(cell, placed_traps):
+				continue
+
+			var trial: Dictionary = blocked.duplicate()
+			trial[cell] = true
+
+			# R을 피해서도 나머지 구역이 연결되어야 함
+			var remaining: Dictionary = _reachable_without(
+				graph,
+				start,
+				trial
+			)
+
+			if remaining.size() != cells.size() - trial.size():
+				continue
+
+			# 문이 닫히고 R을 피한 상태에서도
+			# 모든 열쇠를 획득할 수 있어야 함
+			var key_blocked: Dictionary = trial.duplicate()
+
+			for door in door_cells:
+				key_blocked[door] = true
+
+			var key_reachable: Dictionary = _reachable_without(
+				graph,
+				start,
+				key_blocked
+			)
+
+			var keys_accessible: bool = true
+
+			for key_cell in key_cells:
+				if not key_reachable.has(key_cell):
+					keys_accessible = false
+					break
+
+			if not keys_accessible:
+				continue
+
+			result[cell] = "R"
+			blocked = trial
+			placed_traps.append(cell)
+			return_count += 1
+
+		if return_count != desired_returns:
+			continue
+
+		# 남은 개수는 T로 배치
+		for cell in trap_candidates:
+			if placed_traps.size() >= total_traps:
+				break
+
+			if result.has(cell):
+				continue
+
+			if not _has_trap_spacing(cell, placed_traps):
+				continue
+
+			result[cell] = "T"
+			placed_traps.append(cell)
+
+		if placed_traps.size() == total_traps:
+			return result
+
+	# 필수 개수나 간격을 만족하지 못하면
+	# 기존 generate_maze()에서 미로 재생성
+	return {}
+
+
+# 논리 셀 좌표 → 실제 화면 격자 거리
+func _tile_distance(
+	a: Vector2i,
+	b: Vector2i
+) -> int:
+
+	return (
+		absi(a.x - b.x)
+		+ absi(a.y - b.y)
+	) * 2
+
+
+# 종류와 관계없이 모든 함정 사이 간격 검사
+func _has_trap_spacing(
+	candidate: Vector2i,
+	placed: Array[Vector2i]
+) -> bool:
+
+	for trap_cell in placed:
+		if _tile_distance(candidate, trap_cell) < MIN_TRAP_DISTANCE:
+			return false
+
+	return true
