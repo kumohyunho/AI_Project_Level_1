@@ -19,6 +19,16 @@ func check_exit(game_manager) -> bool:
 
 	game_manager.timer_manager.stop_timer()
 
+	# 클리어한 미로가 저장된 미로와 같을 때만 저장 삭제
+	var saved_data: Dictionary = (
+		game_manager.save_manager.load_game()
+	)
+
+	if (
+		str(saved_data.get("maze_id", ""))
+		== game_manager.get_current_maze_id()
+	):
+		game_manager.save_manager.delete_save()
 
 	var maze_id: String = (
 		game_manager.maze_registry.get_current_id()

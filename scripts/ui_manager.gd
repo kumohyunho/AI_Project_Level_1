@@ -634,7 +634,7 @@ func create_main_menu(parent: Node) -> void:
 
 	resume_button = Button.new()
 	first_row.add_child(resume_button)
-	resume_button.text = "현재 게임 복귀"
+	resume_button.text = "일시정지한 게임 재개"
 	resume_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_button.disabled = true
 	_style_menu_button(resume_button)

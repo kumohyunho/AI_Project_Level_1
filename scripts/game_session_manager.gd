@@ -8,7 +8,7 @@ extends Node
 func start_new_game(
 	game_manager,
 	timer_seconds: int = 60,
-	clear_existing_save: bool = true
+	clear_existing_save: bool = false
 ) -> bool:
 
 	if clear_existing_save:

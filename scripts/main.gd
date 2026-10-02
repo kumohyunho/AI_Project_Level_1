@@ -20,9 +20,18 @@ var menu_manager = preload(
 
 var is_in_menu: bool = true
 var _generation_in_progress: bool = false
+var records_popup: PopupPanel
 
 
 func _ready() -> void:
+	# 창 닫기도 exit_game()에서 처리
+	get_tree().auto_accept_quit = false
+	get_window().close_requested.connect(exit_game)
+
+	# 이전 실행에서 남은 저장 파일 정리
+	game_manager.save_manager.delete_save()
+
+	# 이 아래의 기존 _ready() 코드는 그대로 유지
 
 	add_child(game_manager)
 	add_child(ui_manager)
@@ -163,16 +172,141 @@ func select_next_maze() -> void:
 
 
 func show_top_records() -> void:
-	var text: String = (
-		menu_manager.build_top_records(
-			game_manager
+	update_menu_info()
+
+	# 열 때마다 최신 기록으로 팝업을 구성합니다.
+	if is_instance_valid(records_popup):
+		records_popup.queue_free()
+
+	records_popup = PopupPanel.new()
+	records_popup.exclusive = true
+	add_child(records_popup)
+
+	records_popup.add_theme_stylebox_override(
+		"panel",
+		_record_panel_style(
+			Color("#191e2b"),
+			Color("#465675"),
+			24
 		)
 	)
 
-	ui_manager.set_menu_info(text)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	records_popup.add_child(box)
+
+	var heading := Label.new()
+	heading.text = "최고 기록"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size", 28)
+	heading.add_theme_color_override("font_color", Color.WHITE)
+	box.add_child(heading)
+
+	var subtitle := Label.new()
+	subtitle.text = (
+		game_manager.get_current_maze_id()
+		+ "  ·  TOP 3"
+	)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_color_override(
+		"font_color", Color("#91baff")
+	)
+	box.add_child(subtitle)
+
+	var hint := Label.new()
+	hint.text = "이동 횟수가 적을수록 높은 순위입니다."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_color_override(
+		"font_color", Color("#a5adbf")
+	)
+	box.add_child(hint)
+
+	var records: Array[int] = game_manager.get_top_records()
+	var rank_colors: Array[Color] = [
+		Color("#f4cc72"),
+		Color("#c2cee2"),
+		Color("#d5a17d")
+	]
+
+	for i in range(3):
+		var accent: Color = rank_colors[i]
+
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(0, 62)
+		card.add_theme_stylebox_override(
+			"panel",
+			_record_panel_style(
+				Color("#302b22") if i == 0 else Color("#232b3b"),
+				accent.darkened(0.45),
+				14
+			)
+		)
+		box.add_child(card)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 20)
+		card.add_child(row)
+
+		var rank_label := Label.new()
+		rank_label.text = str(i + 1) + "위"
+		rank_label.custom_minimum_size.x = 54
+		rank_label.add_theme_font_size_override("font_size", 22)
+		rank_label.add_theme_color_override("font_color", accent)
+		row.add_child(rank_label)
+
+		var score_label := Label.new()
+		score_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		score_label.add_theme_font_size_override("font_size", 22)
+
+		if i < records.size():
+			score_label.text = str(records[i]) + " 회"
+			score_label.add_theme_color_override(
+				"font_color", Color.WHITE
+			)
+		else:
+			score_label.text = "기록 없음"
+			score_label.add_theme_color_override(
+				"font_color", Color("#818ca2")
+			)
+
+		row.add_child(score_label)
+
+	var close_button := Button.new()
+	close_button.text = "닫기"
+	close_button.custom_minimum_size.y = 46
+	close_button.add_theme_font_size_override("font_size", 17)
+	close_button.add_theme_color_override("font_color", Color.WHITE)
+
+	close_button.add_theme_stylebox_override(
+		"normal",
+		_record_panel_style(Color("#2c5795"), Color("#5287d0"), 10)
+	)
+	close_button.add_theme_stylebox_override(
+		"hover",
+		_record_panel_style(Color("#386db5"), Color("#83b4ff"), 10)
+	)
+	close_button.add_theme_stylebox_override(
+		"pressed",
+		_record_panel_style(Color("#234777"), Color("#5287d0"), 10)
+	)
+	close_button.add_theme_stylebox_override(
+		"focus",
+		_record_panel_style(Color.TRANSPARENT, Color("#a9ceff"), 10)
+	)
+
+	close_button.pressed.connect(records_popup.hide)
+	box.add_child(close_button)
+
+	records_popup.popup_centered(Vector2i(460, 430))
+	close_button.grab_focus()
 
 
 func exit_game() -> void:
+	game_manager.pause_game()
+	game_manager.save_manager.delete_save()
 	get_tree().quit()
 
 
@@ -487,3 +621,24 @@ func _on_result_menu_pressed() -> void:
 	ui_manager.hide_result_popup()
 
 	show_menu()
+
+
+
+func _record_panel_style(
+	background: Color,
+	border: Color,
+	padding: int
+) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+
+	style.bg_color = background
+	style.set_border_width_all(1)
+	style.border_color = border
+	style.set_corner_radius_all(12)
+
+	style.content_margin_left = padding
+	style.content_margin_right = padding
+	style.content_margin_top = padding
+	style.content_margin_bottom = padding
+
+	return style
