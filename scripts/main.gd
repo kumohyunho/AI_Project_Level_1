@@ -339,7 +339,7 @@ func continue_game() -> void:
 
 	if not success:
 		ui_manager.set_menu_info(
-			"저장된 게임이 없습니다."
+			game_manager.get_message()
 		)
 		return
 
@@ -548,7 +548,7 @@ func _on_game_finished() -> void:
 	var title: String = ""
 
 	var completed: bool = (
-		game_manager.get_remaining_time() > 0
+		game_manager.state_manager.finish_reason == "cleared"
 	)
 
 	var message: String = (
@@ -576,20 +576,16 @@ func _on_game_finished() -> void:
 
 	else:
 
-		title = (
-			"시간 초과"
-		)
+		title = "불러오기 실패" if game_manager.state_manager.finish_reason == "load_error" else "시간 초과"
 
 
 	# =====================================================
 	# 게임 종료 경로 분석
 	# =====================================================
 
-	var analysis_text: String = (
-		game_manager.get_route_analysis_text(
-			completed
-		)
-	)
+	var analysis_text: String = ""
+	if game_manager.state_manager.finish_reason != "load_error":
+		analysis_text = game_manager.get_route_analysis_text(completed)
 
 	if analysis_text != "":
 		message += (

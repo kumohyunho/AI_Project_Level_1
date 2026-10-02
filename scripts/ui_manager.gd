@@ -7,6 +7,8 @@ extends Node
 
 var menu_container: VBoxContainer
 var menu_info_label: Label
+var info_popup: PopupPanel
+var info_popup_text: RichTextLabel
 
 var start_button: Button
 var continue_button: Button
@@ -880,7 +882,14 @@ func set_menu_info(text: String) -> void:
 	if menu_info_label == null:
 		return
 
-	menu_info_label.text = text
+	var lines: PackedStringArray = text.split("\n")
+	var needs_details: bool = lines.size() > 1 or text.length() > 70
+	menu_info_label.text = lines[0].left(70) + (" · 상세 내용" if needs_details else "")
+	menu_info_label.clip_text = true
+	menu_info_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	menu_info_label.tooltip_text = text
+	if needs_details:
+		show_info_popup(text)
 
 
 # =========================================================
@@ -2043,3 +2052,49 @@ func _add_menu_section_title(
 	right_line.size_flags_horizontal = (
 		Control.SIZE_EXPAND_FILL
 	)
+
+
+
+# 긴 안내는 메뉴 크기에 영향을 주지 않는 스크롤 팝업에 표시한다.
+func show_info_popup(text: String) -> void:
+	if not is_instance_valid(info_popup):
+		info_popup = PopupPanel.new()
+		info_popup.exclusive = true
+		add_child(info_popup)
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#191e2b")
+		style.border_color = Color("#465675")
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(12)
+		style.content_margin_left = 20
+		style.content_margin_right = 20
+		style.content_margin_top = 20
+		style.content_margin_bottom = 20
+		info_popup.add_theme_stylebox_override("panel", style)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 14)
+		info_popup.add_child(box)
+		var title := Label.new()
+		title.text = "안내"
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 24)
+		box.add_child(title)
+		info_popup_text = RichTextLabel.new()
+		info_popup_text.bbcode_enabled = false
+		info_popup_text.fit_content = false
+		info_popup_text.scroll_active = true
+		info_popup_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		info_popup_text.add_theme_font_size_override("normal_font_size", 16)
+		box.add_child(info_popup_text)
+		var close_button := Button.new()
+		close_button.text = "닫기"
+		_style_menu_button(close_button, true)
+		close_button.pressed.connect(info_popup.hide)
+		box.add_child(close_button)
+	info_popup_text.text = text
+	info_popup_text.scroll_to_line(0)
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	info_popup.popup_centered(Vector2i(
+		int(minf(520, viewport_size.x - 40)),
+		int(minf(380, viewport_size.y - 40))
+	))

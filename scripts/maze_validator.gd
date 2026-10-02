@@ -47,8 +47,8 @@ func validate_file(file_path: String) -> Dictionary:
 		true
 	)
 
-	# 마지막 줄바꿈 때문에 생긴 빈 행 제거
-	if (
+	# 파일 끝의 빈 행은 모두 제거 (중간의 빈 행은 검사 오류 유지)
+	while (
 		raw_lines.size() > 0
 		and raw_lines[raw_lines.size() - 1] == ""
 	):
@@ -175,104 +175,16 @@ func _has_valid_path(
 	start_position: Vector2i,
 	exit_position: Vector2i
 ) -> bool:
-
-	var queue: Array[Dictionary] = []
-	var visited: Dictionary = {}
-
-	queue.append({
-		"position": start_position,
-		"has_key": false
-	})
-
-	visited[
-		_state_key(start_position, false)
-	] = true
-
-
-	var directions: Array[Vector2i] = [
-		Vector2i.UP,
-		Vector2i.DOWN,
-		Vector2i.LEFT,
-		Vector2i.RIGHT
-	]
-
-
-	while not queue.is_empty():
-		var state: Dictionary = queue.pop_front()
-
-		var position: Vector2i = state["position"]
-		var has_key: bool = state["has_key"]
-
-		if position == exit_position:
-			return true
-
-
-		for direction in directions:
-			var next: Vector2i = (
-				position + direction
-			)
-
-			if next.y < 0 or next.y >= lines.size():
-				continue
-
-			if (
-				next.x < 0
-				or next.x >= lines[next.y].length()
-			):
-				continue
-
-
-			var cell: String = lines[next.y][next.x]
-
-			if cell == "#":
-				continue
-
-
-			var next_has_key: bool = has_key
-
-			if cell == "K":
-				next_has_key = true
-
-
-			if cell == "D" and not next_has_key:
-				continue
-
-
-			# R은 밟으면 시작점으로 복귀
-			var destination: Vector2i = next
-
-			if cell == "R":
-				destination = start_position
-
-
-			var key: String = _state_key(
-				destination,
-				next_has_key
-			)
-
-			if visited.has(key):
-				continue
-
-			visited[key] = true
-
-			queue.append({
-				"position": destination,
-				"has_key": next_has_key
-			})
-
-
-	return false
-
-
-func _state_key(
-	position: Vector2i,
-	has_key: bool
-) -> String:
-
-	return (
-		str(position.x)
-		+ ","
-		+ str(position.y)
-		+ ","
-		+ ("1" if has_key else "0")
-	)
+	var maze = preload("res://scripts/maze_manager.gd").new()
+	var solver = preload("res://scripts/bfs_solver.gd").new()
+	maze.start_position = start_position
+	maze.exit_position = exit_position
+	for line in lines:
+		var row: Array = []
+		for cell in line:
+			row.append(cell)
+		maze.maze.append(row)
+	var found: bool = not solver.find_path(maze, start_position, 0).is_empty()
+	solver.free()
+	maze.free()
+	return found

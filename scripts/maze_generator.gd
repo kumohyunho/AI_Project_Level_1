@@ -59,8 +59,8 @@ func _generate_once(
 	height: int
 ) -> Array[String]:
 
-	var columns: int = int((width - 1) / 2)
-	var rows: int = int((height - 1) / 2)
+	var columns: int = int((width - 1) / 2.0)
+	var rows: int = int((height - 1) / 2.0)
 
 	var graph: Dictionary = {}
 	var cells: Array[Vector2i] = []

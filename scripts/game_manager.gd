@@ -141,6 +141,10 @@ func _ready() -> void:
 # =========================
 
 func start_game(mode: String = "normal") -> bool:
+	var error: String = session_manager.check_new_game(self, mode)
+	if error != "":
+		state_manager.set_message(error)
+		return false
 
 	current_game_mode = (
 		mode
@@ -213,6 +217,10 @@ func start_game(mode: String = "normal") -> bool:
 # =========================
 
 func continue_game() -> bool:
+	var error: String = session_manager.check_saved_game(self)
+	if error != "":
+		state_manager.set_message(error)
+		return false
 
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
@@ -349,7 +357,7 @@ func check_exit() -> bool:
 		):
 
 			state_manager.finish_game(
-				"다음 스테이지를 불러올 수 없습니다."
+				"다음 스테이지를 불러올 수 없습니다.", "load_error"
 			)
 
 			stage_mode_manager.stop_run()
@@ -371,6 +379,7 @@ func check_exit() -> bool:
 
 		if not success:
 
+			state_manager.finish_game(state_manager.message, "load_error")
 			stage_mode_manager.stop_run()
 
 			game_finished.emit()

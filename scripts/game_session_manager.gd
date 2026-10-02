@@ -413,3 +413,129 @@ func _restore_maze_rows(
 		maze_manager.maze = (
 			restored_maze
 		)
+
+
+
+# 기존 게임을 변경하기 전에 파일과 시작 조건을 검사한다.
+func check_new_game(game_manager, mode: String) -> String:
+	var ids: Array[String] = []
+	if mode == "stage":
+		ids = game_manager.maze_registry.get_generated_ids()
+		if ids.size() < game_manager.stage_mode_manager.STAGE_COUNT:
+			return "연속 스테이지에는 생성된 미로가 최소 3개 필요합니다.\n현재 생성된 미로: %d개" % ids.size()
+	else:
+		ids.append(game_manager.maze_registry.get_current_id())
+	for maze_id in ids:
+		var error: String = _check_maze_file(game_manager, maze_id)
+		if error != "":
+			return error
+	return ""
+
+
+func _check_maze_file(game_manager, maze_id: String) -> String:
+	if not game_manager.maze_registry.has_maze(maze_id):
+		return "등록된 미로를 찾을 수 없습니다: " + maze_id
+	var path: String = game_manager.maze_registry.maze_paths[maze_id]
+	var result: Dictionary = game_manager.maze_creation_manager.validator.validate_file(path)
+	if not result.get("valid", false):
+		return "미로를 불러올 수 없습니다: " + maze_id + "\n" + "\n".join(result.get("errors", []))
+	return ""
+
+
+func check_saved_game(game_manager) -> String:
+	var data: Dictionary = game_manager.save_manager.load_game()
+	if data.is_empty():
+		return "저장된 게임이 없거나 저장 파일을 읽을 수 없습니다."
+	for field in ["maze_id", "player_x", "player_y", "move_count", "remaining_time", "visited_path"]:
+		if not data.has(field):
+			return "저장 데이터에 필요한 항목이 없습니다: " + field
+	for field in ["player_x", "player_y", "move_count", "remaining_time", "step_count", "key_count"]:
+		if data.has(field) and not _is_nonnegative_integer(data[field]):
+			return "저장 데이터의 숫자 형식이 올바르지 않습니다: " + field
+	if int(data["remaining_time"]) <= 0:
+		return "이미 제한 시간이 끝난 저장 데이터입니다."
+	var maze_id: String = str(data["maze_id"])
+	var error: String = _check_maze_file(game_manager, maze_id)
+	if error != "":
+		return error
+	var maze = preload("res://scripts/maze_manager.gd").new()
+	if not maze.load_maze(game_manager.maze_registry.maze_paths[maze_id]):
+		maze.free()
+		return "저장된 미로 파일을 읽을 수 없습니다."
+	if data.has("maze_rows"):
+		var rows = data["maze_rows"]
+		if not (rows is Array) or rows.size() != maze.maze.size():
+			maze.free()
+			return "저장된 미로의 크기가 원본과 다릅니다."
+		for y in range(rows.size()):
+			if not (rows[y] is String) or rows[y].length() != maze.maze[y].size():
+				maze.free()
+				return "저장된 미로의 행 길이가 올바르지 않습니다."
+			for x in range(rows[y].length()):
+				var original: String = maze.maze[y][x]
+				if rows[y][x] != original and not (original in ["K", "D"] and rows[y][x] == "."):
+					maze.free()
+					return "저장 이후 미로 파일이 변경되었거나 저장 데이터가 손상되었습니다."
+		_restore_maze_rows(maze, rows)
+	var position := Vector2i(int(data["player_x"]), int(data["player_y"]))
+	var valid_position: bool = maze.is_walkable(position) and maze.get_cell(position) != "D"
+	var visited = data["visited_path"]
+	if not (visited is Array):
+		maze.free()
+		return "저장된 이동 경로 형식이 올바르지 않습니다."
+	for point in visited:
+		if not (point is Dictionary) or not _is_nonnegative_integer(point.get("x", -1)) or not _is_nonnegative_integer(point.get("y", -1)):
+			maze.free()
+			return "저장된 이동 경로 좌표가 올바르지 않습니다."
+		if not maze.is_walkable(Vector2i(int(point["x"]), int(point["y"]))):
+			maze.free()
+			return "저장된 이동 경로가 미로 범위를 벗어났습니다."
+	maze.free()
+	if not valid_position:
+		return "저장된 플레이어 위치가 올바르지 않습니다."
+	if not (data.get("stress_system", {}) is Dictionary):
+		return "저장된 스트레스 정보 형식이 올바르지 않습니다."
+	var stress_data: Dictionary = data.get("stress_system", {})
+	for field in ["version", "stress", "remaining", "second_clock", "move_clock", "move_interval", "episodes", "checks"]:
+		if stress_data.has(field):
+			var value = stress_data[field]
+			if not (value is int or value is float) or not is_finite(float(value)):
+				return "저장된 스트레스 수치가 올바르지 않습니다: " + field
+	for field in ["target", "previous"]:
+		if stress_data.has(field) and not _is_coordinate_pair(stress_data[field]):
+			return "저장된 스트레스 좌표가 올바르지 않습니다."
+	for field in ["route", "torches"]:
+		var points = stress_data.get(field, [])
+		if not (points is Array):
+			return "저장된 스트레스 경로가 올바르지 않습니다."
+		for point in points:
+			if not _is_coordinate_pair(point):
+				return "저장된 스트레스 경로 좌표가 올바르지 않습니다."
+	if str(data.get("game_mode", "normal")) == "stage":
+		if not (data.get("stage_system", {}) is Dictionary):
+			return "저장된 스테이지 정보 형식이 올바르지 않습니다."
+		var checker = preload("res://scripts/stage_mode_manager.gd").new()
+		var valid: bool = checker.restore_run(game_manager, data.get("stage_system", {}), maze_id)
+		var stage_error: String = checker.get_last_error()
+		var stage_ids: Array[String] = checker.get_stage_ids()
+		checker.free()
+		if not valid:
+			return stage_error
+		for stage_id in stage_ids:
+			error = _check_maze_file(game_manager, stage_id)
+			if error != "":
+				return error
+	return ""
+
+
+func _is_nonnegative_integer(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) >= 0.0 and float(value) == floor(float(value))
+
+
+func _is_coordinate_pair(value: Variant) -> bool:
+	if not (value is Array) or value.size() != 2:
+		return false
+	for component in value:
+		if not (component is int or component is float) or not is_finite(float(component)):
+			return false
+	return true

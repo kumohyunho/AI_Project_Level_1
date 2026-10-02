@@ -33,6 +33,7 @@ func analyze(game_manager) -> Dictionary:
 	var analysis_maze = MazeManagerScript.new()
 
 	if not analysis_maze.load_maze(maze_path):
+		analysis_maze.free()
 		result["error"] = "분석용 미로를 불러올 수 없습니다."
 		return result
 
@@ -45,6 +46,7 @@ func analyze(game_manager) -> Dictionary:
 	)
 
 	if optimal_path.is_empty():
+		analysis_maze.free()
 		result["error"] = "BFS 최단 경로를 계산할 수 없습니다."
 		return result
 
@@ -98,6 +100,7 @@ func analyze(game_manager) -> Dictionary:
 			100.0
 		)
 
+	analysis_maze.free()
 	result["valid"] = true
 	result["actual_steps"] = actual_steps
 	result["record_moves"] = record_moves
@@ -159,7 +162,11 @@ func build_result_text(
 		analysis["exploration_rate"]
 	)
 
-	var text: String = "[ 경로 분석 ]"
+	var text: String = (
+		"[ 마지막 스테이지 경로 분석 ]"
+		if game_manager.current_game_mode == "stage"
+		else "[ 경로 분석 ]"
+	)
 
 	text += (
 		"\n실제 이동 : "

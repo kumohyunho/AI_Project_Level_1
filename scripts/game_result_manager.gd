@@ -73,7 +73,8 @@ func handle_time_up(game_manager) -> bool:
 		return false
 
 	game_manager.state_manager.finish_game(
-		"시간 초과! 게임에 실패했습니다."
+		"시간 초과! 게임에 실패했습니다.",
+		"timeout"
 	)
 
 	return true
