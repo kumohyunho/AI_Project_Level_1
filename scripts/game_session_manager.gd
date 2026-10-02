@@ -53,7 +53,7 @@ func start_new_game(
 
 	game_manager.best_record = (
 		game_manager.record_manager.load_best_record(
-			maze_id
+			maze_id, game_manager.current_game_mode
 		)
 	)
 
@@ -308,21 +308,6 @@ func continue_game(
 		)
 
 
-	# =====================================================
-	# 최고 기록
-	# =====================================================
-
-	game_manager.best_record = (
-		game_manager.record_manager.load_best_record(
-			maze_id
-		)
-	)
-
-
-	# =====================================================
-	# 시간
-	# =====================================================
-
 	var saved_mode: String = str(data.get("game_mode", "normal"))
 	game_manager.current_game_mode = (
 		saved_mode
@@ -334,6 +319,24 @@ func continue_game(
 		]
 		else "normal"
 	)
+	# 구버전 저장은 BFS 사용 여부를 알 수 없으므로 기록에서 제외한다.
+	game_manager.used_bfs = bool(data.get("used_bfs", true))
+
+	# =====================================================
+	# 최고 기록
+	# =====================================================
+
+	game_manager.best_record = (
+		game_manager.record_manager.load_best_record(
+			maze_id, game_manager.current_game_mode
+		)
+	)
+
+
+	# =====================================================
+	# 시간
+	# =====================================================
+
 	game_manager.stress_manager.restore(
 		data.get("stress_system", {}),
 		game_manager.current_game_mode == "stress"

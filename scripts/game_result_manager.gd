@@ -35,12 +35,14 @@ func check_exit(game_manager) -> bool:
 	)
 
 
-	var is_new_record: bool = (
-		game_manager.record_manager.save_best_record(
+	var is_new_record: bool = false
+	var ranked: bool = game_manager.current_game_mode in game_manager.record_manager.RANKED_MODES
+	if ranked and not game_manager.used_bfs:
+		is_new_record = game_manager.record_manager.save_best_record(
 			maze_id,
-			game_manager.player_controller.move_count
+			game_manager.player_controller.move_count,
+			game_manager.current_game_mode
 		)
-	)
 
 
 	if is_new_record:
@@ -56,12 +58,21 @@ func check_exit(game_manager) -> bool:
 	else:
 		game_manager.best_record = (
 			game_manager.record_manager.load_best_record(
-				maze_id
+				maze_id, game_manager.current_game_mode
 			)
 		)
 
 		game_manager.state_manager.finish_game(
 			"출구에 도착했습니다!"
+		)
+
+	if game_manager.used_bfs:
+		game_manager.state_manager.set_message(
+			game_manager.state_manager.message + "\nBFS 사용: 최고 기록 집계 제외"
+		)
+	elif not ranked:
+		game_manager.state_manager.set_message(
+			game_manager.state_manager.message + "\n연속 스테이지: 최고 기록 집계 제외"
 		)
 
 

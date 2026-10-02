@@ -89,6 +89,7 @@ var best_record: int = -1
 var stress_manager = preload("res://scripts/stress_manager.gd").new()
 var session_maze_id: String = ""
 var current_game_mode: String = "normal"
+var used_bfs: bool = false
 
 
 
@@ -186,6 +187,7 @@ func start_game(mode: String = "normal") -> bool:
 		stage_mode_manager.stop_run()
 
 
+	used_bfs = false
 	var success: bool = (
 		session_manager.start_new_game(
 			self
@@ -494,6 +496,10 @@ func _on_time_up() -> void:
 func start_auto_solve() -> void:
 	if stress_manager.is_seizing or stress_manager.paused or not stress_manager.active:
 		return
+	if state_manager.is_finished or timer_manager.remaining_time <= 0:
+		return
+	used_bfs = true
+	state_changed.emit()
 	auto_solver_manager.start_auto_solve(
 		self,
 		bfs_solver
@@ -582,13 +588,13 @@ func get_current_best_record() -> int:
 
 func get_best_record() -> int:
 	return record_manager.load_best_record(
-		maze_registry.get_current_id()
+		maze_registry.get_current_id(), current_game_mode
 	)
 
 
 func get_top_records() -> Array[int]:
 	return record_manager.load_top_records(
-		maze_registry.get_current_id()
+		maze_registry.get_current_id(), current_game_mode
 	)
 
 

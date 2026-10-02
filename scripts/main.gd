@@ -124,7 +124,7 @@ func _ready() -> void:
 	print(
 		"기록 파일 위치: ",
 		ProjectSettings.globalize_path(
-			"user://best_records.json"
+			game_manager.record_manager.SAVE_PATH
 		)
 	)
 
@@ -215,7 +215,7 @@ func show_top_records() -> void:
 	box.add_child(subtitle)
 
 	var hint := Label.new()
-	hint.text = "이동 횟수가 적을수록 높은 순위입니다."
+	hint.text = "이동 횟수 기준 · BFS 사용 기록 제외"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_color_override(
@@ -223,7 +223,19 @@ func show_top_records() -> void:
 	)
 	box.add_child(hint)
 
-	var records: Array[int] = game_manager.get_top_records()
+	var mode_ids: Array[String] = ["normal", "fog", "stress"]
+	var mode_selector := OptionButton.new()
+	mode_selector.add_item("일반 모드")
+	mode_selector.add_item("시야 제한 모드")
+	mode_selector.add_item("스트레스 모드")
+	mode_selector.custom_minimum_size.y = 40
+	mode_selector.select(maxi(0, mode_ids.find(ui_manager.selected_game_mode)))
+	box.add_child(mode_selector)
+	var maze_id: String = game_manager.get_current_maze_id()
+	var records: Array[int] = game_manager.record_manager.load_top_records(
+		maze_id, mode_ids[mode_selector.selected]
+	)
+	var score_labels: Array[Label] = []
 	var rank_colors: Array[Color] = [
 		Color("#f4cc72"),
 		Color("#c2cee2"),
@@ -273,7 +285,16 @@ func show_top_records() -> void:
 			)
 
 		row.add_child(score_label)
+		score_labels.append(score_label)
 
+	mode_selector.item_selected.connect(func(index: int) -> void:
+		var scores: Array[int] = game_manager.record_manager.load_top_records(maze_id, mode_ids[index])
+		for i in range(score_labels.size()):
+			score_labels[i].text = str(scores[i]) + " 회" if i < scores.size() else "기록 없음"
+			score_labels[i].add_theme_color_override(
+				"font_color", Color.WHITE if i < scores.size() else Color("#818ca2")
+			)
+	)
 	var close_button := Button.new()
 	close_button.text = "닫기"
 	close_button.custom_minimum_size.y = 46
@@ -300,7 +321,7 @@ func show_top_records() -> void:
 	close_button.pressed.connect(records_popup.hide)
 	box.add_child(close_button)
 
-	records_popup.popup_centered(Vector2i(460, 430))
+	records_popup.popup_centered(Vector2i(460, 490))
 	close_button.grab_focus()
 
 

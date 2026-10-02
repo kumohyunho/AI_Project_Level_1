@@ -41,6 +41,8 @@ var info_panel: PanelContainer
 
 # 조작법 / 특수 요소
 var controls_label: Label
+var controls_column: VBoxContainer
+var legend_grid: GridContainer
 
 # 게임 상태
 var status_label: Label
@@ -215,43 +217,38 @@ func create_game_ui(parent: Node) -> void:
 	# 조작 방법 / 특수 요소
 	# =====================================================
 
+	controls_column = VBoxContainer.new()
+	controls_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_column.size_flags_stretch_ratio = 1.2
+	controls_column.add_theme_constant_override("separation", 8)
+	info_box.add_child(controls_column)
+
 	controls_label = Label.new()
-
-	info_box.add_child(
-		controls_label
-	)
-
-	controls_label.size_flags_horizontal = (
-		Control.SIZE_EXPAND_FILL
-	)
-
-	controls_label.vertical_alignment = (
-		VERTICAL_ALIGNMENT_CENTER
-	)
-
+	controls_label.custom_minimum_size.x = 360
+	controls_column.add_child(controls_label)
 	controls_label.text = (
 		"[ 조작 방법 ]\n"
-		+ "W/A/S/D : 이동    "
-		+ "F5 : 저장하고 나가기    "
-		+ "B : BFS 자동 탐색    "
-		+ "ESC : 메뉴\n\n"
-		+ "[ 특수 요소 ]    "
-		+ "K : 열쇠    "
-		+ "D : 잠긴 문    "
-		+ "T : 이동 +5    "
-		+ "R : 시작 위치 복귀\n"
-		+ "횃불 주변 3×3 : 스트레스 -2/초 · 발작 중 3초 조작 불가"
+		+ "W/A/S/D : 이동  ·  F5 : 저장하고 나가기\n"
+		+ "B : BFS 자동 탐색  ·  ESC : 메뉴"
 	)
+	controls_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	controls_label.autowrap_mode = (
-	TextServer.AUTOWRAP_WORD_SMART
-	)
+	legend_grid = GridContainer.new()
+	legend_grid.columns = 2
+	legend_grid.add_theme_constant_override("h_separation", 12)
+	legend_grid.add_theme_constant_override("v_separation", 6)
+	controls_column.add_child(legend_grid)
+	_add_legend_item(maze_renderer.key_texture, "열쇠")
+	_add_legend_item(maze_renderer.door_texture, "잠긴 문")
+	_add_legend_item(maze_renderer.trap_texture, "이동 횟수 +5")
+	_add_legend_item(maze_renderer.return_texture, "시작 위치 복귀")
 
 	# =====================================================
 	# 게임 상태
 	# =====================================================
 
 	status_label = Label.new()
+	status_label.custom_minimum_size.x = 280
 
 	info_box.add_child(
 		status_label
@@ -1133,15 +1130,15 @@ func _on_viewport_size_changed() -> void:
 		* 1.35
 	)
 
-	var required_hud_height: float = (
-		estimated_text_height
-		+ 40.0
+	var required_hud_height: float = maxf(
+		estimated_text_height + 40.0,
+		maxf(controls_column.get_combined_minimum_size().y, status_label.get_minimum_size().y) + 32.0
 	)
 
 	var hud_height: float = clamp(
 		required_hud_height,
 		140.0,
-		viewport_size.y * 0.35
+		viewport_size.y * 0.45
 	)
 
 
@@ -2098,3 +2095,21 @@ func show_info_popup(text: String) -> void:
 		int(minf(520, viewport_size.x - 40)),
 		int(minf(380, viewport_size.y - 40))
 	))
+
+
+func _add_legend_item(texture: Texture2D, text: String) -> void:
+	var item := HBoxContainer.new()
+	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	item.add_theme_constant_override("separation", 6)
+	legend_grid.add_child(item)
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(28, 28)
+	item.add_child(icon)
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 14)
+	item.add_child(label)

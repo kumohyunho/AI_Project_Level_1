@@ -109,6 +109,11 @@ func build_status_text(
 	# =====================================================
 
 
+	if game_manager.used_bfs:
+		result += "\n기록 집계 : BFS 사용으로 제외"
+	elif game_manager.is_stage_mode():
+		result += "\n기록 집계 : 연속 스테이지 제외"
+
 	if not game_manager.stress_manager.enabled:
 		return result
 	var stress_system = game_manager.stress_manager
