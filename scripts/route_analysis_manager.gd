@@ -164,7 +164,7 @@ func build_result_text(
 
 	var text: String = (
 		"[ 마지막 스테이지 경로 분석 ]"
-		if game_manager.current_game_mode == "stage"
+		if game_manager.is_stage_mode()
 		else "[ 경로 분석 ]"
 	)
 

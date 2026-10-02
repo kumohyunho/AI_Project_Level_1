@@ -1,5 +1,7 @@
 extends Node
 
+const ModeRules = preload("res://scripts/mode_rules.gd")
+
 
 # =========================================================
 # 새 게임
@@ -309,16 +311,7 @@ func continue_game(
 
 
 	var saved_mode: String = str(data.get("game_mode", "normal"))
-	game_manager.current_game_mode = (
-		saved_mode
-		if saved_mode in [
-			"normal",
-			"fog",
-			"stress",
-			"stage"
-		]
-		else "normal"
-	)
+	game_manager.current_game_mode = ModeRules.normalize(saved_mode)
 	# 구버전 저장은 BFS 사용 여부를 알 수 없으므로 기록에서 제외한다.
 	game_manager.used_bfs = bool(data.get("used_bfs", true))
 
@@ -339,14 +332,14 @@ func continue_game(
 
 	game_manager.stress_manager.restore(
 		data.get("stress_system", {}),
-		game_manager.current_game_mode == "stress"
+		ModeRules.has_feature(game_manager.current_game_mode, "stress")
 	)
 
 	# =====================================================
 	# 연속 스테이지 저장 정보 복원
 	# =====================================================
 
-	if game_manager.current_game_mode == "stage":
+	if ModeRules.has_feature(game_manager.current_game_mode, "stage"):
 
 		if not game_manager.stage_mode_manager.restore_run(
 			game_manager,
@@ -422,7 +415,7 @@ func _restore_maze_rows(
 # 기존 게임을 변경하기 전에 파일과 시작 조건을 검사한다.
 func check_new_game(game_manager, mode: String) -> String:
 	var ids: Array[String] = []
-	if mode == "stage":
+	if ModeRules.has_feature(mode, "stage"):
 		ids = game_manager.maze_registry.get_generated_ids()
 		if ids.size() < game_manager.stage_mode_manager.STAGE_COUNT:
 			return "연속 스테이지에는 생성된 미로가 최소 3개 필요합니다.\n현재 생성된 미로: %d개" % ids.size()
@@ -514,7 +507,7 @@ func check_saved_game(game_manager) -> String:
 		for point in points:
 			if not _is_coordinate_pair(point):
 				return "저장된 스트레스 경로 좌표가 올바르지 않습니다."
-	if str(data.get("game_mode", "normal")) == "stage":
+	if ModeRules.has_feature(str(data.get("game_mode", "normal")), "stage"):
 		if not (data.get("stage_system", {}) is Dictionary):
 			return "저장된 스테이지 정보 형식이 올바르지 않습니다."
 		var checker = preload("res://scripts/stage_mode_manager.gd").new()

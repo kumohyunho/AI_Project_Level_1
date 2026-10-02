@@ -1,5 +1,7 @@
 extends Node
 
+const ModeRules = preload("res://scripts/mode_rules.gd")
+
 
 signal state_changed
 signal game_finished
@@ -147,16 +149,7 @@ func start_game(mode: String = "normal") -> bool:
 		state_manager.set_message(error)
 		return false
 
-	current_game_mode = (
-		mode
-		if mode in [
-			"normal",
-			"fog",
-			"stress",
-			"stage"
-		]
-		else "normal"
-	)
+	current_game_mode = ModeRules.normalize(mode)
 
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
@@ -168,7 +161,7 @@ func start_game(mode: String = "normal") -> bool:
 	# 중복 없이 무작위 3개를 선택한다.
 	# =====================================================
 
-	if current_game_mode == "stage":
+	if ModeRules.has_feature(current_game_mode, "stage"):
 
 		if not stage_mode_manager.start_run(
 			self
@@ -201,11 +194,9 @@ func start_game(mode: String = "normal") -> bool:
 			maze_registry.get_current_id()
 		)
 
-		# 스트레스 모드일 때만 스트레스 규칙 활성화.
-		# 일반 / 시야 제한 / 연속 스테이지는
-		# 이동 허용을 위해 비활성 세션만 시작한다.
+		# 선택 조합에 스트레스가 포함된 경우에만 규칙을 활성화한다.
 		stress_manager.start_session(
-			current_game_mode == "stress"
+			ModeRules.has_feature(current_game_mode, "stress")
 		)
 
 
@@ -245,7 +236,7 @@ func continue_game() -> bool:
 
 		# 연속 스테이지 복원은 GameSessionManager에서
 		# 저장된 stage_system 데이터를 이용해 처리한다.
-		if current_game_mode != "stage":
+		if not ModeRules.has_feature(current_game_mode, "stage"):
 			stage_mode_manager.stop_run()
 
 
@@ -330,7 +321,7 @@ func check_exit() -> bool:
 	# =====================================================
 
 	if (
-		current_game_mode == "stage"
+		ModeRules.has_feature(current_game_mode, "stage")
 		and stage_mode_manager.active
 		and stage_mode_manager.has_next_stage()
 	):
@@ -395,9 +386,9 @@ func check_exit() -> bool:
 		)
 
 
-		# 연속 스테이지 자체는 스트레스 규칙을 사용하지 않는다.
+		# 다음 미로에서도 선택된 스트레스 규칙을 적용한다.
 		stress_manager.start_session(
-			false
+			ModeRules.has_feature(current_game_mode, "stress")
 		)
 
 
@@ -421,7 +412,7 @@ func check_exit() -> bool:
 	# =====================================================
 
 	if (
-		current_game_mode == "stage"
+		ModeRules.has_feature(current_game_mode, "stage")
 		and stage_mode_manager.active
 	):
 
@@ -479,7 +470,7 @@ func _on_time_up() -> void:
 		stress_manager.stop_session()
 		auto_solver_manager.cancel_auto_solve()
 
-		if current_game_mode == "stage":
+		if ModeRules.has_feature(current_game_mode, "stage"):
 
 			stage_mode_manager.stop_run()
 
@@ -645,7 +636,7 @@ func get_route_analysis_text(
 func is_stage_mode() -> bool:
 
 	return (
-		current_game_mode == "stage"
+		ModeRules.has_feature(current_game_mode, "stage")
 	)
 
 

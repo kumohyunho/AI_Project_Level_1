@@ -1,5 +1,7 @@
 extends Node
 
+const ModeRules = preload("res://scripts/mode_rules.gd")
+
 
 # =========================================================
 # 메인 메뉴 UI
@@ -97,6 +99,7 @@ var fog_mode_button: Button
 var stress_mode_button: Button
 var stage_mode_button: Button
 var mode_close_button: Button
+var mode_summary_label: Label
 
 
 
@@ -1515,158 +1518,159 @@ func hide_result_popup() -> void:
 func create_mode_popup(parent: Control) -> void:
 	mode_overlay = ColorRect.new()
 	parent.add_child(mode_overlay)
-
-	mode_overlay.set_anchors_and_offsets_preset(
-		Control.PRESET_FULL_RECT
-	)
-	mode_overlay.color = Color(0.0, 0.0, 0.0, 0.60)
+	mode_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mode_overlay.color = Color(0.015, 0.02, 0.035, 0.80)
 	mode_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	mode_overlay.visible = false
-
-	var center: CenterContainer = CenterContainer.new()
+	var center := CenterContainer.new()
 	mode_overlay.add_child(center)
-	center.set_anchors_and_offsets_preset(
-		Control.PRESET_FULL_RECT
-	)
-
-	var panel: PanelContainer = PanelContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
 	center.add_child(panel)
-	panel.custom_minimum_size = Vector2(440, 485)
-
-	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.10, 0.105, 0.13, 0.99)
-	panel_style.border_width_left = 1
-	panel_style.border_width_top = 1
-	panel_style.border_width_right = 1
-	panel_style.border_width_bottom = 1
-	panel_style.border_color = Color(0.38, 0.42, 0.52, 1.0)
-	panel_style.corner_radius_top_left = 18
-	panel_style.corner_radius_top_right = 18
-	panel_style.corner_radius_bottom_left = 18
-	panel_style.corner_radius_bottom_right = 18
-	panel_style.content_margin_left = 30
-	panel_style.content_margin_right = 30
-	panel_style.content_margin_top = 25
-	panel_style.content_margin_bottom = 25
-	panel.add_theme_stylebox_override("panel", panel_style)
-
-	var box: VBoxContainer = VBoxContainer.new()
+	panel.custom_minimum_size = Vector2(520, 0)
+	var style := _mode_card_style(Color("#171e2c"), Color("#465675"))
+	style.set_corner_radius_all(22)
+	style.content_margin_left = 26
+	style.content_margin_right = 26
+	style.content_margin_top = 24
+	style.content_margin_bottom = 24
+	style.shadow_color = Color(0, 0, 0, 0.4)
+	style.shadow_size = 12
+	panel.add_theme_stylebox_override("panel", style)
+	var box := VBoxContainer.new()
 	panel.add_child(box)
-	box.add_theme_constant_override("separation", 16)
-
-	var title: Label = Label.new()
-	box.add_child(title)
+	box.add_theme_constant_override("separation", 12)
+	var eyebrow := Label.new()
+	eyebrow.text = "PLAY YOUR WAY"
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eyebrow.add_theme_font_size_override("font_size", 12)
+	eyebrow.add_theme_color_override("font_color", Color("#91baff"))
+	box.add_child(eyebrow)
+	var title := Label.new()
 	title.text = "게임 모드 선택"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
-
-	var description: Label = Label.new()
-	box.add_child(description)
-	description.text = "플레이할 게임 모드를 선택하세요."
-	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	description.add_theme_font_size_override("font_size", 14)
-
+	title.add_theme_font_size_override("font_size", 30)
+	box.add_child(title)
+	var hint := Label.new()
+	hint.text = "원하는 규칙을 조합해 나만의 미로에 도전하세요."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_color_override("font_color", Color("#a6b1c5"))
+	box.add_child(hint)
+	fog_mode_button = _make_mode_checkbox(box, "시야 제한", "가까운 곳만 보이는 미로를 탐색합니다.", Color("#75b7ff"))
+	stress_mode_button = _make_mode_checkbox(box, "스트레스", "횃불로 스트레스를 낮추고 발작에 대비하세요.", Color("#efb76d"))
+	stage_mode_button = _make_mode_checkbox(box, "연속 스테이지", "생성된 미로 3개를 총 60초 안에 탈출합니다.", Color("#b49aff"))
+	mode_summary_label = Label.new()
+	mode_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mode_summary_label.add_theme_font_size_override("font_size", 14)
+	mode_summary_label.add_theme_color_override("font_color", Color("#a8cdff"))
+	box.add_child(mode_summary_label)
+	var note := Label.new()
+	note.text = "스트레스 병용 시 각 스테이지에서 스트레스가 0으로 시작합니다."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_color_override("font_color", Color("#8a97af"))
+	box.add_child(note)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	box.add_child(actions)
 	normal_mode_button = Button.new()
-	box.add_child(normal_mode_button)
-	normal_mode_button.text = "일반 모드"
+	normal_mode_button.text = "모두 해제"
+	normal_mode_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_style_menu_button(normal_mode_button)
-	normal_mode_button.pressed.connect(_on_normal_mode_pressed)
-
-	fog_mode_button = Button.new()
-	box.add_child(fog_mode_button)
-	fog_mode_button.text = "시야 제한 모드"
-	_style_menu_button(fog_mode_button, true)
-	fog_mode_button.pressed.connect(_on_fog_mode_pressed)
-
-	stress_mode_button = Button.new()
-	box.add_child(stress_mode_button)
-	stress_mode_button.text = "스트레스 모드"
-	_style_menu_button(stress_mode_button, true)
-	stress_mode_button.pressed.connect(_on_stress_mode_pressed)
-
-	stage_mode_button = Button.new()
-	box.add_child(stage_mode_button)
-	stage_mode_button.text = "연속 스테이지 모드"
-	_style_menu_button(stage_mode_button, true)
-	stage_mode_button.pressed.connect(_on_stage_mode_pressed)
-
-	var stage_description: Label = Label.new()
-	box.add_child(stage_description)
-	stage_description.text = "생성된 미로 중 무작위 3개 · 총 제한시간 60초"
-	stage_description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	stage_description.add_theme_font_size_override("font_size", 12)
-	stage_description.add_theme_color_override(
-		"font_color",
-		Color(0.58, 0.62, 0.72, 1.0)
-	)
-
+	actions.add_child(normal_mode_button)
+	normal_mode_button.pressed.connect(func() -> void: set_selected_game_mode("normal"))
 	mode_close_button = Button.new()
-	box.add_child(mode_close_button)
-	mode_close_button.text = "닫기"
-	_style_menu_button(mode_close_button)
+	mode_close_button.text = "선택 완료"
+	mode_close_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_style_menu_button(mode_close_button, true)
+	actions.add_child(mode_close_button)
 	mode_close_button.pressed.connect(hide_mode_popup)
+	set_selected_game_mode(selected_game_mode)
+
+
+func _mode_card_style(background: Color, border: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_color = border
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	style.content_margin_left = 14
+	style.content_margin_right = 14
+	return style
+
+
+func _make_mode_checkbox(parent: VBoxContainer, title: String, description: String, accent: Color) -> CheckBox:
+	var checkbox := CheckBox.new()
+	checkbox.custom_minimum_size.y = 82
+	checkbox.tooltip_text = title + " : " + description
+	checkbox.add_theme_stylebox_override("normal", _mode_card_style(Color("#202939"), Color("#354359")))
+	checkbox.add_theme_stylebox_override("hover", _mode_card_style(Color("#29364b"), accent.darkened(0.25)))
+	checkbox.add_theme_stylebox_override("pressed", _mode_card_style(Color("#202939").lerp(accent, 0.16), accent))
+	checkbox.add_theme_stylebox_override("hover_pressed", _mode_card_style(Color("#202939").lerp(accent, 0.24), accent.lightened(0.15)))
+	checkbox.add_theme_stylebox_override("focus", _mode_card_style(Color.TRANSPARENT, accent.lightened(0.2)))
+	parent.add_child(checkbox)
+	var content := VBoxContainer.new()
+	checkbox.add_child(content)
+	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.offset_left = 46
+	content.offset_right = -12
+	content.offset_top = 13
+	content.offset_bottom = -10
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override("separation", 5)
+	var heading := Label.new()
+	heading.text = title
+	heading.add_theme_font_size_override("font_size", 18)
+	heading.add_theme_color_override("font_color", accent)
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(heading)
+	var detail := Label.new()
+	detail.text = description
+	detail.add_theme_font_size_override("font_size", 13)
+	detail.add_theme_color_override("font_color", Color("#b4bfd1"))
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(detail)
+	checkbox.toggled.connect(_on_mode_toggled)
+	return checkbox
+
+
+func _on_mode_toggled(_pressed: bool) -> void:
+	var modes: PackedStringArray = []
+	if fog_mode_button.button_pressed:
+		modes.append("fog")
+	if stress_mode_button.button_pressed:
+		modes.append("stress")
+	if stage_mode_button.button_pressed:
+		modes.append("stage")
+	set_selected_game_mode("+".join(modes))
 
 
 func show_mode_popup() -> void:
-	if mode_overlay == null:
-		return
-	mode_overlay.visible = true
+	if mode_overlay != null:
+		mode_overlay.visible = true
 
 
 func hide_mode_popup() -> void:
-	if mode_overlay == null:
-		return
-	mode_overlay.visible = false
-
-
-func _on_normal_mode_pressed() -> void:
-	selected_game_mode = GAME_MODE_NORMAL
-	mode_select_button.text = "모드 선택 : 일반 모드"
-	hide_mode_popup()
-
-
-func _on_fog_mode_pressed() -> void:
-	selected_game_mode = GAME_MODE_FOG
-	mode_select_button.text = "모드 선택 : 시야 제한 모드"
-	hide_mode_popup()
-
-
-
-func _on_stress_mode_pressed() -> void:
-	set_selected_game_mode(GAME_MODE_STRESS)
-	hide_mode_popup()
-
-
-func _on_stage_mode_pressed() -> void:
-	set_selected_game_mode(GAME_MODE_STAGE)
-	hide_mode_popup()
+	if mode_overlay != null:
+		mode_overlay.visible = false
 
 
 func set_selected_game_mode(mode: String) -> void:
-	selected_game_mode = (
-		mode
-		if mode in [
-			GAME_MODE_NORMAL,
-			GAME_MODE_FOG,
-			GAME_MODE_STRESS,
-			GAME_MODE_STAGE
-		]
-		else GAME_MODE_NORMAL
-	)
-
-	var names: Dictionary = {
-		GAME_MODE_NORMAL: "일반 모드",
-		GAME_MODE_FOG: "시야 제한 모드",
-		GAME_MODE_STRESS: "스트레스 모드",
-		GAME_MODE_STAGE: "연속 스테이지 모드"
-	}
-
-	mode_select_button.text = (
-		"모드 선택 : "
-		+ str(
-			names[selected_game_mode]
-		)
-	)
+	selected_game_mode = ModeRules.normalize(mode)
+	if mode_summary_label != null:
+		var count: int = 0 if selected_game_mode == "normal" else selected_game_mode.split("+").size()
+		mode_summary_label.text = "선택 없음 · 일반 모드로 플레이" if count == 0 else "선택한 모드 %d개 · 함께 적용" % count
+	mode_select_button.text = "모드 선택 : " + ModeRules.display_name(selected_game_mode)
+	mode_select_button.clip_text = true
+	mode_select_button.tooltip_text = mode_select_button.text
+	if fog_mode_button != null:
+		fog_mode_button.set_pressed_no_signal(ModeRules.has_feature(selected_game_mode, "fog"))
+	if stress_mode_button != null:
+		stress_mode_button.set_pressed_no_signal(ModeRules.has_feature(selected_game_mode, "stress"))
+	if stage_mode_button != null:
+		stage_mode_button.set_pressed_no_signal(ModeRules.has_feature(selected_game_mode, "stage"))
 
 
 func apply_selected_game_mode() -> void:
@@ -1693,13 +1697,13 @@ func apply_selected_game_mode() -> void:
 		)
 	)
 
-	if selected_game_mode == GAME_MODE_STRESS:
+	if ModeRules.has_feature(selected_game_mode, "stress"):
 		controls_label.text += stress_hint
 
-	if selected_game_mode == GAME_MODE_STAGE:
+	if ModeRules.has_feature(selected_game_mode, "stage"):
 		controls_label.text += stage_hint
 
-	if selected_game_mode == GAME_MODE_FOG:
+	if ModeRules.has_feature(selected_game_mode, "fog"):
 		maze_renderer.set_fog_enabled(
 			true
 		)

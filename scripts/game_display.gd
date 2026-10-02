@@ -70,18 +70,17 @@ func build_status_text(
 	)
 
 
-	if best_record == -1:
+	if game_manager.used_bfs:
+		result += "\n최고 기록 : 집계 제외(BFS)"
 
-		result += (
-			"\n최고 기록 : 없음"
-		)
+	elif game_manager.is_stage_mode():
+		result += "\n최고 기록 : 집계 제외(스테이지)"
+
+	elif best_record == -1:
+		result += "\n최고 기록 : 없음"
 
 	else:
-
-		result += (
-			"\n최고 기록 : "
-			+ str(best_record)
-		)
+		result += "\n최고 기록 : " + str(best_record)
 
 
 	# =====================================================
@@ -108,11 +107,6 @@ func build_status_text(
 	# 증가시키면서 미로 크기를 줄이는 문제를 방지한다.
 	# =====================================================
 
-
-	if game_manager.used_bfs:
-		result += "\n기록 집계 : BFS 사용으로 제외"
-	elif game_manager.is_stage_mode():
-		result += "\n기록 집계 : 연속 스테이지 제외"
 
 	if not game_manager.stress_manager.enabled:
 		return result

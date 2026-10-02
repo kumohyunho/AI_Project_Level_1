@@ -2,7 +2,7 @@ extends Node
 
 # 예전 혼합 기록(best_records.json)은 보존한다.
 const SAVE_PATH := "user://best_records_v2.json"
-const RANKED_MODES: Array[String] = ["normal", "fog", "stress"]
+const RANKED_MODES: Array[String] = ["normal", "fog", "stress", "fog+stress"]
 
 func load_records() -> Dictionary:
 	if not FileAccess.file_exists(SAVE_PATH):

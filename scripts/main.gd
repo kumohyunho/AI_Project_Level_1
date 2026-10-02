@@ -21,6 +21,7 @@ var menu_manager = preload(
 var is_in_menu: bool = true
 var _generation_in_progress: bool = false
 var records_popup: PopupPanel
+var maze_selection_popup: PopupPanel
 
 
 func _ready() -> void:
@@ -80,7 +81,7 @@ func _ready() -> void:
 	)
 
 	ui_manager.select_button.pressed.connect(
-		select_next_maze
+		show_maze_selection
 	)
 
 	ui_manager.record_button.pressed.connect(
@@ -223,11 +224,12 @@ func show_top_records() -> void:
 	)
 	box.add_child(hint)
 
-	var mode_ids: Array[String] = ["normal", "fog", "stress"]
+	var mode_ids: Array[String] = ["normal", "fog", "stress", "fog+stress"]
 	var mode_selector := OptionButton.new()
 	mode_selector.add_item("일반 모드")
 	mode_selector.add_item("시야 제한 모드")
 	mode_selector.add_item("스트레스 모드")
+	mode_selector.add_item("시야 제한 + 스트레스")
 	mode_selector.custom_minimum_size.y = 40
 	mode_selector.select(maxi(0, mode_ids.find(ui_manager.selected_game_mode)))
 	box.add_child(mode_selector)
@@ -583,7 +585,7 @@ func _on_game_finished() -> void:
 
 	if completed:
 
-		if game_manager.current_game_mode == "stage":
+		if game_manager.is_stage_mode():
 
 			title = (
 				"연속 스테이지 완료!"
@@ -659,3 +661,13 @@ func _record_panel_style(
 	style.content_margin_bottom = padding
 
 	return style
+
+
+
+func show_maze_selection() -> void:
+	if not is_instance_valid(maze_selection_popup):
+		maze_selection_popup = preload("res://scripts/maze_selection_popup.gd").new()
+		add_child(maze_selection_popup)
+		maze_selection_popup.setup(game_manager)
+		maze_selection_popup.maze_selected.connect(update_menu_info)
+	maze_selection_popup.open_picker(ui_manager.selected_game_mode)
