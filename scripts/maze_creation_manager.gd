@@ -142,44 +142,28 @@ func get_custom_folder_path() -> String:
 # =========================
 
 func _register_existing_maps() -> void:
+	# 목록만 등록하고 검증은 선택·시작·이어하기 전에 수행
 	for file_name in file_manager.list_txt_files(
 		file_manager.CUSTOM_DIR
 	):
-		var path: String = (
-			file_manager.CUSTOM_DIR
-			+ "/"
-			+ file_name
+		maze_registry.register_maze(
+			"custom_" + _base_name(file_name),
+			file_manager.CUSTOM_DIR + "/" + file_name
 		)
-
-		var result: Dictionary = (
-			validator.validate_file(path)
-		)
-
-		if result["valid"]:
-			maze_registry.register_maze(
-				"custom_" + _base_name(file_name),
-				path
-			)
-
 
 	for file_name in file_manager.list_txt_files(
 		file_manager.GENERATED_DIR
 	):
-		var path: String = (
-			file_manager.GENERATED_DIR
-			+ "/"
-			+ file_name
-		)
+		var maze_id: String = _base_name(file_name)
 
-		var result: Dictionary = (
-			validator.validate_file(path)
-		)
+		# 미로 선택 팝업과 동일한 ID 규칙 사용
+		if not maze_id.begins_with("generated_"):
+			maze_id = "generated_" + maze_id
 
-		if result["valid"]:
-			maze_registry.register_maze(
-				_base_name(file_name),
-				path
-			)
+		maze_registry.register_maze(
+			maze_id,
+			file_manager.GENERATED_DIR + "/" + file_name
+		)
 
 
 func _base_name(

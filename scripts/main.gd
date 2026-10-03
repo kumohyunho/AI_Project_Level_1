@@ -451,9 +451,9 @@ func _input(event: InputEvent) -> void:
 
 func update_game_display() -> void:
 	ui_manager.maze_renderer.set_stress_visuals(
-		game_manager.stress_manager.torches.positions,
-		game_manager.stress_manager.is_seizing
+		game_manager.stress_manager.torches.positions
 	)
+	
 	var maze: Array = (
 		game_manager.get_maze()
 	)

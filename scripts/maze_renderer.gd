@@ -36,7 +36,6 @@ var available_size: Vector2 = Vector2(
 # true  = 시야 제한 모드
 var fog_enabled: bool = false
 var torch_positions: Array[Vector2i] = []
-var player_seizing: bool = false
 var torch_texture: Texture2D = preload("res://assets/images/maze/torch.svg")
 
 # 생성된 타일과 마지막 표시 상태
@@ -575,6 +574,7 @@ func set_available_size(
 	)
 
 
-func set_stress_visuals(positions: Array[Vector2i], seizing: bool) -> void:
+func set_stress_visuals(
+	positions: Array[Vector2i]
+	) -> void:
 	torch_positions = positions.duplicate()
-	player_seizing = seizing

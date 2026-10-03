@@ -46,7 +46,7 @@ func run() -> void:
 	main.game_manager.stress_manager._begin_episode()
 	main.update_game_display()
 	await settle()
-	verify(renderer.player_seizing, "episode warning passed to renderer")
+	verify(main.game_manager.stress_manager.is_seizing,"episode active")
 	verify(main.ui_manager.status_label.text.contains("조작 불가"), "episode HUD")
 	main.show_menu()
 	verify(main.game_manager.stress_manager.paused, "menu pauses stress")

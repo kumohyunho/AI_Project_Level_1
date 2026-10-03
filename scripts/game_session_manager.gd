@@ -59,40 +59,6 @@ func start_new_game(
 		)
 	)
 
-
-	# =====================================================
-	# BFS 테스트
-	# =====================================================
-
-	var bfs_path: Array[Vector2i] = (
-		game_manager.bfs_solver.find_path(
-			game_manager.maze_manager,
-			game_manager.player_controller.player_position,
-			game_manager.key_door_manager.key_count
-		)
-	)
-
-
-	print(
-		"BFS 경로: ",
-		bfs_path
-	)
-
-
-	if not bfs_path.is_empty():
-
-		print(
-			"BFS 최소 이동 횟수: ",
-			bfs_path.size() - 1
-		)
-
-	else:
-
-		print(
-			"출구까지 탐색 가능한 경로가 없습니다."
-		)
-
-
 	game_manager.timer_manager.start_timer(
 		maxi(timer_seconds, 0)
 	)
