@@ -92,28 +92,3 @@ func can_enter(
 func get_key_count() -> int:
 
 	return key_count
-
-
-# =========================================================
-# 기존 호환용 셀 처리
-# =========================================================
-
-func process_cell(
-	cell: String
-) -> String:
-
-	if cell == "K":
-
-		add_key()
-
-		return "열쇠를 획득했습니다!"
-
-
-	if cell == "D":
-
-		if consume_key():
-
-			return "잠긴 문을 열었습니다!"
-
-
-	return ""

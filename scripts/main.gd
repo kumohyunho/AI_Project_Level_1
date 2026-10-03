@@ -32,8 +32,6 @@ func _ready() -> void:
 	# 이전 실행에서 남은 저장 파일 정리
 	game_manager.save_manager.delete_save()
 
-	# 이 아래의 기존 _ready() 코드는 그대로 유지
-
 	add_child(game_manager)
 	add_child(ui_manager)
 	add_child(game_display)
