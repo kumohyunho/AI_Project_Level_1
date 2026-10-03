@@ -39,6 +39,13 @@ var torch_positions: Array[Vector2i] = []
 var player_seizing: bool = false
 var torch_texture: Texture2D = preload("res://assets/images/maze/torch.svg")
 
+# 생성된 타일과 마지막 표시 상태
+var _cell_nodes: Dictionary = {}
+var _cell_states: Dictionary = {}
+
+var _grid_size := Vector2i.ZERO
+var _rendered_tile_size: int = 0
+
 
 # =========================================================
 # 이미지
@@ -110,14 +117,15 @@ func is_fog_enabled() -> bool:
 # =========================================================
 
 func clear_maze() -> void:
-
 	for child in get_children():
-
-		remove_child(
-			child
-		)
-
+		remove_child(child)
 		child.queue_free()
+
+	_cell_nodes.clear()
+	_cell_states.clear()
+
+	_grid_size = Vector2i.ZERO
+	_rendered_tile_size = 0
 
 
 # =========================================================
@@ -130,102 +138,106 @@ func render_maze(
 	visited_positions: Array
 ) -> void:
 
-	clear_maze()
-
 	if maze.is_empty():
+		if not _cell_nodes.is_empty():
+			clear_maze()
 		return
 
+	var rows: int = maze.size()
+	var columns: int = maze[0].size()
 
-	# =====================================================
-	# 행 / 열
-	# =====================================================
+	var next_grid_size := Vector2i(columns, rows)
+	var next_tile_size: int = calculate_tile_size(columns, rows)
 
-	var rows: int = (
-		maze.size()
-	)
-
-	var first_row: Array = (
-		maze[0]
-	)
-
-	var columns: int = (
-		first_row.size()
-	)
-
-
-	# =====================================================
-	# 타일 크기
-	# =====================================================
-
-	current_tile_size = (
-		calculate_tile_size(
-			columns,
-			rows
-		)
-	)
-
-
-	# =====================================================
-	# 실제 미로 크기
-	# =====================================================
-
-	var maze_width: int = (
-		columns
-		* current_tile_size
-	)
-
-	var maze_height: int = (
-		rows
-		* current_tile_size
-	)
-
-
-	custom_minimum_size = Vector2(
-		maze_width,
-		maze_height
-	)
-
-	size = Vector2(
-		maze_width,
-		maze_height
-	)
-
-
-	# =====================================================
-	# 셀 생성
-	# =====================================================
-
-	for y: int in range(
-		rows
+	# 미로 크기나 타일 크기가 바뀐 경우에만 전체 재생성
+	if (
+		next_grid_size != _grid_size
+		or next_tile_size != _rendered_tile_size
 	):
+		clear_maze()
 
-		var row: Array = (
-			maze[y]
-		)
+		_grid_size = next_grid_size
+		_rendered_tile_size = next_tile_size
+
+	current_tile_size = next_tile_size
+
+	var maze_pixel_size := Vector2(
+		columns * current_tile_size,
+		rows * current_tile_size
+	)
+
+	custom_minimum_size = maze_pixel_size
+	size = maze_pixel_size
+
+	# 좌표 검색을 Dictionary로 처리
+	var visited_lookup: Dictionary = {}
+	for position in visited_positions:
+		visited_lookup[position] = true
+
+	var torch_lookup: Dictionary = {}
+	for position in torch_positions:
+		torch_lookup[position] = true
 
 
-		for x: int in range(
-			columns
-		):
+	for y in range(rows):
+		for x in range(columns):
+			var position := Vector2i(x, y)
+			var cell: String = str(maze[y][x])
 
-			var cell = (
-				row[x]
-			)
-
-			var cell_position: Vector2i = (
-				Vector2i(
-					x,
-					y
+			var hidden: bool = (
+				fog_enabled
+				and not is_inside_vision(
+					position,
+					player_position
 				)
 			)
 
+			var state: Array
 
+			if hidden:
+				# 시야 밖에서는 내부 상태가 달라도 표시가 같음
+				state = ["fog"]
+			else:
+				var is_player: bool = (
+					position == player_position
+				)
+
+				state = [
+					cell,
+					torch_lookup.has(position),
+					visited_lookup.has(position)
+					and not is_player,
+					is_player,
+				]
+
+			# 표시 상태가 같으면 기존 타일 유지
+			if (
+				_cell_states.has(position)
+				and _cell_states[position] == state
+			):
+				continue
+
+			# 달라진 타일만 제거
+			if _cell_nodes.has(position):
+				var old_cell: Control = _cell_nodes[position]
+				remove_child(old_cell)
+				old_cell.queue_free()
+
+			# 기존 타일 생성 함수 재사용
 			create_cell(
-				cell_position,
+				position,
 				cell,
 				player_position,
 				visited_positions
 			)
+
+			# create_cell()이 마지막에 추가한 타일 저장
+			_cell_nodes[position] = get_child(
+				get_child_count() - 1
+			)
+			_cell_states[position] = state
+
+
 
 
 # =========================================================
@@ -440,12 +452,6 @@ func create_cell(
 			cell_control,
 			player_texture
 		)
-		if player_seizing:
-			var warning: ColorRect = ColorRect.new()
-			cell_control.add_child(warning)
-			warning.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			warning.color = Color(1.0, 0.1, 0.1, 0.30)
-			warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 

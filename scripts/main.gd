@@ -523,6 +523,10 @@ func generate_maze() -> void:
 	ui_manager.set_generation_busy(true)
 	ui_manager.set_menu_info("미로를 생성하고 있습니다.")
 
+	# UI 변경을 처리하고 화면에 표시할 기회 제공
+	await get_tree().process_frame
+	await get_tree().process_frame
+
 	var result: Dictionary = game_manager.generate_maze()
 
 	_generation_in_progress = false

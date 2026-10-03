@@ -21,56 +21,39 @@ var last_error: String = ""
 # 연속 스테이지 새로 시작
 # =========================================================
 
-func start_run(game_manager) -> bool:
+func start_run(
+	game_manager,
+	validated_ids: Array[String]
+) -> bool:
 
 	active = false
 	current_index = 0
 	stage_ids.clear()
 	last_error = ""
 
-	var candidates: Array[String] = (
-		game_manager.maze_registry.get_generated_ids()
-	)
-
-	if candidates.size() < STAGE_COUNT:
-		last_error = (
-			"연속 스테이지 모드에는 생성된 미로가 최소 "
-			+ str(STAGE_COUNT)
-			+ "개 필요합니다.\n현재 생성된 미로: "
-			+ str(candidates.size())
-			+ "개"
-		)
+	if validated_ids.size() != STAGE_COUNT:
+		last_error = "검증된 스테이지 미로가 부족합니다."
 		return false
 
-	# -----------------------------------------------------
-	# Fisher-Yates Shuffle
-	# -----------------------------------------------------
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
+	for maze_id in validated_ids:
+		if (
+			not game_manager.maze_registry.has_maze(maze_id)
+			or stage_ids.has(maze_id)
+		):
+			last_error = "스테이지 미로 목록이 올바르지 않습니다."
+			stage_ids.clear()
+			return false
 
-	for i: int in range(candidates.size() - 1, 0, -1):
-		var j: int = rng.randi_range(0, i)
-		var temp: String = candidates[i]
-		candidates[i] = candidates[j]
-		candidates[j] = temp
-
-	# -----------------------------------------------------
-	# 앞에서 3개를 중복 없이 선택
-	# -----------------------------------------------------
-	for i: int in range(STAGE_COUNT):
-		stage_ids.append(candidates[i])
+		stage_ids.append(maze_id)
 
 	if not game_manager.maze_registry.select_maze(stage_ids[0]):
-		last_error = "첫 번째 연속 스테이지 미로를 선택할 수 없습니다."
+		last_error = "첫 번째 스테이지를 선택할 수 없습니다."
 		stage_ids.clear()
 		return false
 
 	active = true
 
-	print(
-		"연속 스테이지 무작위 선택: ",
-		stage_ids
-	)
+	print("연속 스테이지 선택: ", stage_ids)
 
 	return true
 

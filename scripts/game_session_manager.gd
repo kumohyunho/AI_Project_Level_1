@@ -1,7 +1,7 @@
 extends Node
 
 const ModeRules = preload("res://scripts/mode_rules.gd")
-
+var pending_stage_ids: Array[String] = []
 
 # =========================================================
 # 새 게임
@@ -413,19 +413,68 @@ func _restore_maze_rows(
 
 
 # 기존 게임을 변경하기 전에 파일과 시작 조건을 검사한다.
-func check_new_game(game_manager, mode: String) -> String:
-	var ids: Array[String] = []
-	if ModeRules.has_feature(mode, "stage"):
-		ids = game_manager.maze_registry.get_generated_ids()
-		if ids.size() < game_manager.stage_mode_manager.STAGE_COUNT:
-			return "연속 스테이지에는 생성된 미로가 최소 3개 필요합니다.\n현재 생성된 미로: %d개" % ids.size()
-	else:
-		ids.append(game_manager.maze_registry.get_current_id())
-	for maze_id in ids:
-		var error: String = _check_maze_file(game_manager, maze_id)
+func check_new_game(
+	game_manager,
+	mode: String
+) -> String:
+
+	pending_stage_ids.clear()
+
+	# 일반 게임은 선택된 미로 하나만 검사
+	if not ModeRules.has_feature(mode, "stage"):
+		return _check_maze_file(
+			game_manager,
+			game_manager.maze_registry.get_current_id()
+		)
+
+	var required: int = (
+		game_manager.stage_mode_manager.STAGE_COUNT
+	)
+
+	var candidates: Array[String] = (
+		game_manager.maze_registry.get_generated_ids()
+	)
+
+	if candidates.size() < required:
+		return (
+			"연속 스테이지에는 생성된 미로가 최소 %d개 필요합니다."
+			+ "\n현재 생성된 미로: %d개"
+		) % [required, candidates.size()]
+
+	candidates.shuffle()
+
+	var checked_count: int = 0
+
+	for maze_id in candidates:
+		checked_count += 1
+
+		var error: String = _check_maze_file(
+			game_manager,
+			maze_id
+		)
+
+		# 사용할 수 없는 미로는 건너뛰기
 		if error != "":
-			return error
-	return ""
+			continue
+
+		pending_stage_ids.append(maze_id)
+
+		if pending_stage_ids.size() == required:
+			print(
+				"스테이지 미로 검사: ",
+				checked_count,
+				" / ",
+				candidates.size()
+			)
+			return ""
+
+	var valid_count: int = pending_stage_ids.size()
+	pending_stage_ids.clear()
+
+	return (
+		"연속 스테이지에 사용할 정상 미로가 부족합니다."
+		+ "\n필요: %d개 / 확인된 정상 미로: %d개"
+	) % [required, valid_count]
 
 
 func _check_maze_file(game_manager, maze_id: String) -> String:

@@ -164,7 +164,8 @@ func start_game(mode: String = "normal") -> bool:
 	if ModeRules.has_feature(current_game_mode, "stage"):
 
 		if not stage_mode_manager.start_run(
-			self
+			self,
+			session_manager.pending_stage_ids
 		):
 
 			state_manager.set_message(

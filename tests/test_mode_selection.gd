@@ -46,11 +46,57 @@ func run() -> void:
 		gm.timer_manager.timer.stop()
 		check(ui.selected_game_mode == mode and gm.current_game_mode == mode, "continue restores UI and mode")
 		check(gm.stress_manager.enabled == (mode == "stress"), "continue restores enabled flag")
-	# Modal button chooses stress, then new-game start enables the system.
+		
+		# 체크박스 조합 선택 및 팝업 유지 검사
 	main.show_menu()
+	ui.set_selected_game_mode("normal")
 	ui.show_mode_popup()
-	ui.stress_mode_button.pressed.emit()
-	check(ui.selected_game_mode == "stress" and not ui.mode_overlay.visible, "stress selection button")
+
+	ui.stress_mode_button.button_pressed = true
+	check(
+		ui.selected_game_mode == "stress",
+		"스트레스 모드 선택"
+	)
+	check(ui.mode_overlay.visible, "선택 중 팝업 유지")
+
+	ui.fog_mode_button.button_pressed = true
+	check(
+		ui.selected_game_mode == "fog+stress",
+		"시야 제한 + 스트레스 조합"
+	)
+
+	ui.stage_mode_button.button_pressed = true
+	check(
+		ui.selected_game_mode == "fog+stress+stage",
+		"세 모드 동시 선택"
+	)
+	check(ui.mode_overlay.visible, "조합 선택 중 팝업 유지")
+
+	ui.stress_mode_button.button_pressed = false
+	check(
+		ui.selected_game_mode == "fog+stage",
+		"스트레스 해제 후 나머지 모드 유지"
+	)
+
+	ui.normal_mode_button.pressed.emit()
+	check(
+		ui.selected_game_mode == "normal",
+		"일반 모드로 초기화"
+	)
+	check(
+		not ui.fog_mode_button.button_pressed
+		and not ui.stress_mode_button.button_pressed
+		and not ui.stage_mode_button.button_pressed,
+		"모든 체크박스 해제"
+	)
+
+	# 아래 기존 게임 시작 검사에 사용할 모드 설정
+	ui.stress_mode_button.button_pressed = true
+	ui.hide_mode_popup()
+	
+	
+	
+	
 	main.start_game()
 	gm.timer_manager.timer.stop()
 	check(gm.stress_manager.enabled, "stress button followed by start")
