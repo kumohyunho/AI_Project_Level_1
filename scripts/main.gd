@@ -29,9 +29,6 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	get_window().close_requested.connect(exit_game)
 
-	# 이전 실행에서 남은 저장 파일 정리
-	game_manager.save_manager.delete_save()
-
 	add_child(game_manager)
 	add_child(ui_manager)
 	add_child(game_display)
@@ -327,7 +324,6 @@ func show_top_records() -> void:
 
 func exit_game() -> void:
 	game_manager.pause_game()
-	game_manager.save_manager.delete_save()
 	get_tree().quit()
 
 
