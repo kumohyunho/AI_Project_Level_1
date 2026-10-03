@@ -46,14 +46,28 @@ func run() -> void:
 		gm.timer_manager.timer.stop()
 		check(ui.selected_game_mode == mode and gm.current_game_mode == mode, "continue restores UI and mode")
 		check(gm.stress_manager.enabled == (mode == "stress"), "continue restores enabled flag")
-	# Modal button chooses stress, then new-game start enables the system.
+	# Checkbox toggles combine modes and keep the popup open.
 	main.show_menu()
+	ui.set_selected_game_mode("normal")
 	ui.show_mode_popup()
-	ui.stress_mode_button.pressed.emit()
-	check(ui.selected_game_mode == "stress" and not ui.mode_overlay.visible, "stress selection button")
+	ui.stress_mode_button.button_pressed = true
+	check(ui.selected_game_mode == "stress", "stress checkbox selects stress")
+	check(ui.mode_overlay.visible, "stress toggle keeps popup open")
+	ui.fog_mode_button.button_pressed = true
+	check(ui.selected_game_mode == "fog+stress", "fog and stress combine")
+	ui.stage_mode_button.button_pressed = true
+	check(ui.selected_game_mode == "fog+stress+stage", "all three checkboxes combine")
+	check(ui.mode_overlay.visible, "combined selection keeps popup open")
+	ui.stress_mode_button.button_pressed = false
+	check(ui.selected_game_mode == "fog+stage", "unchecking stress preserves other modes")
+	ui.normal_mode_button.pressed.emit()
+	check(ui.selected_game_mode == "normal", "normal button clears combined mode")
+	check(not ui.fog_mode_button.button_pressed and not ui.stress_mode_button.button_pressed and not ui.stage_mode_button.button_pressed, "normal button clears all checkboxes")
+	ui.stress_mode_button.button_pressed = true
+	ui.hide_mode_popup()
 	main.start_game()
 	gm.timer_manager.timer.stop()
-	check(gm.stress_manager.enabled, "stress button followed by start")
+	check(gm.stress_manager.enabled, "stress checkbox followed by start")
 	gm.save_current_game()
 	var legacy: Dictionary = gm.save_manager.load_game()
 	legacy.erase("game_mode")
