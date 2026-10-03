@@ -129,17 +129,12 @@ func _ready() -> void:
 	add_child(maze_creation_manager)
 	add_child(stage_mode_manager)
 	add_child(race_manager)
-
 	add_child(stress_manager)
 
 	stress_manager.setup(
 		self
 	)
-
-	race_manager.setup(
-		self
-	)
-
+	
 
 	player_controller.setup(
 		maze_manager,
@@ -955,10 +950,6 @@ func is_race_mode() -> bool:
 
 func is_race_running() -> bool:
 	return race_manager.is_running()
-
-
-func get_ai_start_position() -> Vector2i:
-	return race_manager.get_ai_start_position()
 
 
 func get_ai_position() -> Vector2i:

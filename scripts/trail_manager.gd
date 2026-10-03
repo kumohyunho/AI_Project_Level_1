@@ -89,7 +89,7 @@ func record_ai_move(
 # =========================================================
 # 플레이어 이동 가능 여부
 #
-# AI의 최근 5개 경로 벽만 차단
+# AI가 현재 유지 중인 최대 5개 경로 벽을 차단
 # =========================================================
 
 func is_blocked_for_player(
@@ -105,29 +105,6 @@ func is_blocked_for_player(
 		return false
 
 	return _ai_lookup.has(
-		position
-	)
-
-
-# =========================================================
-# AI 이동 가능 여부
-#
-# 플레이어의 최근 5개 경로 벽만 차단
-# =========================================================
-
-func is_blocked_for_ai(
-	position: Vector2i,
-	start_position: Vector2i,
-	exit_position: Vector2i
-) -> bool:
-
-	if position == start_position:
-		return false
-
-	if position == exit_position:
-		return false
-
-	return _player_lookup.has(
 		position
 	)
 

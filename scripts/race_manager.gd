@@ -19,9 +19,6 @@ var trail_manager = (
 )
 
 
-var game_manager
-
-
 var mode_enabled: bool = false
 var running: bool = false
 
@@ -46,16 +43,6 @@ var ai_initial_distance: int = -1
 
 
 var winner: String = ""
-var race_reason: String = ""
-
-
-# =========================================================
-# 초기 연결
-# =========================================================
-
-func setup(manager) -> void:
-	game_manager = manager
-
 
 # =========================================================
 # AI 대전 시작
@@ -64,8 +51,6 @@ func setup(manager) -> void:
 func start_mode(
 	manager
 ) -> bool:
-
-	game_manager = manager
 
 	stop_mode()
 
@@ -99,16 +84,7 @@ func start_mode(
 	mode_enabled = true
 	running = true
 
-	winner = ""
-	race_reason = ""
-
 	ai_position = ai_start_position
-
-	ai_key_count = 0
-	ai_move_count = 0
-	ai_step_count = 0
-
-	trail_manager.reset()
 
 
 	manager.state_manager.set_message(
@@ -126,7 +102,6 @@ func stop_mode() -> void:
 	running = false
 
 	winner = ""
-	race_reason = ""
 
 	ai_start_position = Vector2i(
 		-1,
@@ -601,7 +576,6 @@ func _finish_race(
 	running = false
 
 	winner = result_winner
-	race_reason = reason
 
 
 	manager.timer_manager.stop_timer()
@@ -1102,20 +1076,12 @@ func get_result_title() -> String:
 			return "AI 대전 시간 초과"
 
 
-func get_ai_start_position() -> Vector2i:
-	return ai_start_position
-
-
 func get_ai_position() -> Vector2i:
 	return ai_position
 
 
 func get_ai_move_count() -> int:
 	return ai_move_count
-
-
-func get_ai_step_count() -> int:
-	return ai_step_count
 
 
 func get_ai_key_count() -> int:
