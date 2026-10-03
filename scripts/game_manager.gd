@@ -83,16 +83,26 @@ var stage_mode_manager = preload(
 	"res://scripts/stage_mode_manager.gd"
 ).new()
 
+var race_manager = preload(
+	"res://scripts/race_manager.gd"
+).new()
+
+
 # =========================
 # 현재 게임 데이터
 # =========================
 
 var best_record: int = -1
-var stress_manager = preload("res://scripts/stress_manager.gd").new()
-var session_maze_id: String = ""
-var current_game_mode: String = "normal"
-var used_bfs: bool = false
 
+var stress_manager = preload(
+	"res://scripts/stress_manager.gd"
+).new()
+
+var session_maze_id: String = ""
+
+var current_game_mode: String = "normal"
+
+var used_bfs: bool = false
 
 
 func _ready() -> void:
@@ -118,8 +128,18 @@ func _ready() -> void:
 	add_child(route_analysis_manager)
 	add_child(maze_creation_manager)
 	add_child(stage_mode_manager)
+	add_child(race_manager)
+
 	add_child(stress_manager)
-	stress_manager.setup(self)
+
+	stress_manager.setup(
+		self
+	)
+
+	race_manager.setup(
+		self
+	)
+
 
 	player_controller.setup(
 		maze_manager,
@@ -135,33 +155,60 @@ func _ready() -> void:
 		_on_time_up
 	)
 
+
 	maze_creation_manager.setup(
-	maze_registry
+		maze_registry
 	)
+
 
 # =========================
 # 게임 시작
 # =========================
 
-func start_game(mode: String = "normal") -> bool:
-	var error: String = session_manager.check_new_game(self, mode)
+func start_game(
+	mode: String = "normal"
+) -> bool:
+
+	# 일반 게임을 시작하면 AI 대전 상태는 종료한다.
+	race_manager.stop_mode()
+
+
+	var error: String = (
+		session_manager.check_new_game(
+			self,
+			mode
+		)
+	)
+
+
 	if error != "":
-		state_manager.set_message(error)
+		state_manager.set_message(
+			error
+		)
+
 		return false
 
-	current_game_mode = ModeRules.normalize(mode)
+
+	current_game_mode = (
+		ModeRules.normalize(
+			mode
+		)
+	)
+
 
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
 	stress_manager.stop_session()
 
+
 	# =====================================================
 	# 연속 스테이지 모드
-	# 현재 등록된 generated_* 미로 중
-	# 중복 없이 무작위 3개를 선택한다.
 	# =====================================================
 
-	if ModeRules.has_feature(current_game_mode, "stage"):
+	if ModeRules.has_feature(
+		current_game_mode,
+		"stage"
+	):
 
 		if not stage_mode_manager.start_run(
 			self,
@@ -182,6 +229,8 @@ func start_game(mode: String = "normal") -> bool:
 
 
 	used_bfs = false
+
+
 	var success: bool = (
 		session_manager.start_new_game(
 			self
@@ -195,9 +244,12 @@ func start_game(mode: String = "normal") -> bool:
 			maze_registry.get_current_id()
 		)
 
-		# 선택 조합에 스트레스가 포함된 경우에만 규칙을 활성화한다.
+
 		stress_manager.start_session(
-			ModeRules.has_feature(current_game_mode, "stress")
+			ModeRules.has_feature(
+				current_game_mode,
+				"stress"
+			)
 		)
 
 
@@ -207,20 +259,116 @@ func start_game(mode: String = "normal") -> bool:
 
 
 # =========================
-# 이어하기
+# AI 대전 시작
 # =========================
 
-func continue_game() -> bool:
-	var error: String = session_manager.check_saved_game(self)
+func start_race_game() -> bool:
+
+	race_manager.stop_mode()
+
+
+	var error: String = (
+		session_manager.check_new_game(
+			self,
+			"normal"
+		)
+	)
+
+
 	if error != "":
-		state_manager.set_message(error)
+		state_manager.set_message(
+			error
+		)
+
+		state_changed.emit()
+
 		return false
+
+
+	current_game_mode = "normal"
 
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
 
 	stress_manager.stop_session()
 	stage_mode_manager.stop_run()
+
+	used_bfs = false
+
+
+	var success: bool = (
+		session_manager.start_new_game(
+			self
+		)
+	)
+
+
+	if not success:
+
+		state_changed.emit()
+
+		return false
+
+
+	session_maze_id = (
+		maze_registry.get_current_id()
+	)
+
+
+	# 기존 pause / resume 구조를 그대로 사용할 수 있도록
+	# 스트레스 규칙만 끈 상태의 활성 세션으로 둔다.
+	stress_manager.start_session(
+		false
+	)
+
+
+	if not race_manager.start_mode(
+		self
+	):
+
+		stress_manager.stop_session()
+		timer_manager.stop_timer()
+
+		state_changed.emit()
+
+		return false
+
+
+	state_changed.emit()
+
+	return true
+
+
+# =========================
+# 이어하기
+# =========================
+
+func continue_game() -> bool:
+
+	race_manager.stop_mode()
+
+
+	var error: String = (
+		session_manager.check_saved_game(
+			self
+		)
+	)
+
+
+	if error != "":
+		state_manager.set_message(
+			error
+		)
+
+		return false
+
+
+	auto_solver_manager.cancel_auto_solve()
+	timer_manager.stop_timer()
+
+	stress_manager.stop_session()
+	stage_mode_manager.stop_run()
+
 
 	var success: bool = (
 		session_manager.continue_game(
@@ -235,9 +383,12 @@ func continue_game() -> bool:
 			maze_registry.get_current_id()
 		)
 
-		# 연속 스테이지 복원은 GameSessionManager에서
-		# 저장된 stage_system 데이터를 이용해 처리한다.
-		if not ModeRules.has_feature(current_game_mode, "stage"):
+
+		if not ModeRules.has_feature(
+			current_game_mode,
+			"stage"
+		):
+
 			stage_mode_manager.stop_run()
 
 
@@ -252,7 +403,24 @@ func continue_game() -> bool:
 # =========================
 
 func save_current_game() -> bool:
-	var success: bool = session_manager.save_current_game(self)
+
+	if race_manager.is_mode_enabled():
+
+		state_manager.set_message(
+			"AI 대전 모드에서는 저장 기능을 사용할 수 없습니다."
+		)
+
+		state_changed.emit()
+
+		return false
+
+
+	var success: bool = (
+		session_manager.save_current_game(
+			self
+		)
+	)
+
 
 	state_changed.emit()
 
@@ -269,25 +437,66 @@ func move_player(
 	from_stress: bool = false
 ) -> void:
 
-	if stress_manager.paused or not stress_manager.active:
+	# AI 대전에서는 RaceManager가 플레이어와 AI의
+	# 한 턴씩 이동을 모두 관리한다.
+	if race_manager.is_mode_enabled():
+
+		if (
+			race_manager.is_running()
+			and not from_auto
+			and not from_stress
+		):
+
+			race_manager.handle_player_turn(
+				self,
+				direction
+			)
+
 		return
-	if stress_manager.is_seizing and not from_stress:
+
+
+	if stress_manager.paused:
 		return
-	if from_stress and not stress_manager.is_seizing:
+
+	if not stress_manager.active:
 		return
-	if absi(direction.x) + absi(direction.y) != 1:
+
+	if (
+		stress_manager.is_seizing
+		and not from_stress
+	):
 		return
-	var changed: bool = player_action_manager.move_player(
-		self,
-		direction,
-		from_auto
+
+	if (
+		from_stress
+		and not stress_manager.is_seizing
+	):
+		return
+
+	if (
+		absi(direction.x)
+		+ absi(direction.y)
+		!= 1
+	):
+		return
+
+
+	var changed: bool = (
+		player_action_manager.move_player(
+			self,
+			direction,
+			from_auto
+		)
 	)
+
 
 	if not changed:
 		return
 
+
 	if check_exit():
 		return
+
 
 	state_changed.emit()
 
@@ -298,6 +507,11 @@ func move_player(
 
 func check_exit() -> bool:
 
+	# AI 대전은 RaceManager에서 선착순 종료를 처리한다.
+	if race_manager.is_mode_enabled():
+		return false
+
+
 	var finished: bool = (
 		result_manager.check_exit(
 			self
@@ -306,7 +520,6 @@ func check_exit() -> bool:
 
 
 	if not finished:
-
 		return false
 
 
@@ -316,13 +529,13 @@ func check_exit() -> bool:
 
 	# =====================================================
 	# 연속 스테이지
-	#
-	# 마지막 스테이지가 아니라면 결과 팝업을 띄우지 않고
-	# 즉시 다음 스테이지를 새 게임 상태로 시작한다.
 	# =====================================================
 
 	if (
-		ModeRules.has_feature(current_game_mode, "stage")
+		ModeRules.has_feature(
+			current_game_mode,
+			"stage"
+		)
 		and stage_mode_manager.active
 		and stage_mode_manager.has_next_stage()
 	):
@@ -335,12 +548,6 @@ func check_exit() -> bool:
 			stage_mode_manager.get_total_stages()
 		)
 
-		# =================================================
-		# 현재 남은 시간을 다음 스테이지로 그대로 전달
-		# ResultManager가 타이머를 정지하지만
-		# remaining_time 값 자체는 유지된다.
-		# =================================================
-
 		var carried_time: int = (
 			timer_manager.remaining_time
 		)
@@ -351,7 +558,8 @@ func check_exit() -> bool:
 		):
 
 			state_manager.finish_game(
-				"다음 스테이지를 불러올 수 없습니다.", "load_error"
+				"다음 스테이지를 불러올 수 없습니다.",
+				"load_error"
 			)
 
 			stage_mode_manager.stop_run()
@@ -373,7 +581,11 @@ func check_exit() -> bool:
 
 		if not success:
 
-			state_manager.finish_game(state_manager.message, "load_error")
+			state_manager.finish_game(
+				state_manager.message,
+				"load_error"
+			)
+
 			stage_mode_manager.stop_run()
 
 			game_finished.emit()
@@ -387,9 +599,11 @@ func check_exit() -> bool:
 		)
 
 
-		# 다음 미로에서도 선택된 스트레스 규칙을 적용한다.
 		stress_manager.start_session(
-			ModeRules.has_feature(current_game_mode, "stress")
+			ModeRules.has_feature(
+				current_game_mode,
+				"stress"
+			)
 		)
 
 
@@ -413,7 +627,10 @@ func check_exit() -> bool:
 	# =====================================================
 
 	if (
-		ModeRules.has_feature(current_game_mode, "stage")
+		ModeRules.has_feature(
+			current_game_mode,
+			"stage"
+		)
 		and stage_mode_manager.active
 	):
 
@@ -432,7 +649,9 @@ func check_exit() -> bool:
 		state_manager.finish_game(
 			"연속 스테이지 완료!"
 			+ "\n총 "
-			+ str(total_stages)
+			+ str(
+				total_stages
+			)
 			+ "개 스테이지를 모두 클리어했습니다."
 			+ (
 				"\n"
@@ -459,6 +678,15 @@ func _on_time_changed() -> void:
 
 func _on_time_up() -> void:
 
+	if race_manager.is_running():
+
+		race_manager.handle_time_up(
+			self
+		)
+
+		return
+
+
 	var finished: bool = (
 		result_manager.handle_time_up(
 			self
@@ -471,9 +699,14 @@ func _on_time_up() -> void:
 		stress_manager.stop_session()
 		auto_solver_manager.cancel_auto_solve()
 
-		if ModeRules.has_feature(current_game_mode, "stage"):
+
+		if ModeRules.has_feature(
+			current_game_mode,
+			"stage"
+		):
 
 			stage_mode_manager.stop_run()
+
 
 		game_finished.emit()
 
@@ -486,12 +719,38 @@ func _on_time_up() -> void:
 # =========================
 
 func start_auto_solve() -> void:
-	if stress_manager.is_seizing or stress_manager.paused or not stress_manager.active:
+
+	if race_manager.is_mode_enabled():
+
+		state_manager.set_message(
+			"AI 대전 모드에서는 BFS 자동 탐색을 사용할 수 없습니다."
+		)
+
+		state_changed.emit()
+
 		return
-	if state_manager.is_finished or timer_manager.remaining_time <= 0:
+
+
+	if (
+		stress_manager.is_seizing
+		or stress_manager.paused
+		or not stress_manager.active
+	):
 		return
+
+
+	if (
+		state_manager.is_finished
+		or timer_manager.remaining_time <= 0
+	):
+		return
+
+
 	used_bfs = true
+
 	state_changed.emit()
+
+
 	auto_solver_manager.start_auto_solve(
 		self,
 		bfs_solver
@@ -515,7 +774,10 @@ func change_maze(
 	):
 		return
 
-	start_game("normal")
+
+	start_game(
+		"normal"
+	)
 
 
 func register_maze(
@@ -568,25 +830,32 @@ func get_remaining_time() -> int:
 func get_has_key() -> bool:
 	return key_door_manager.has_key
 
-func get_key_count() -> int:
 
-	return (
-		key_door_manager.key_count
-	)
+func get_key_count() -> int:
+	return key_door_manager.key_count
+
 
 func get_current_best_record() -> int:
 	return best_record
 
 
 func get_best_record() -> int:
-	return record_manager.load_best_record(
-		maze_registry.get_current_id(), current_game_mode
+
+	return (
+		record_manager.load_best_record(
+			maze_registry.get_current_id(),
+			current_game_mode
+		)
 	)
 
 
 func get_top_records() -> Array[int]:
-	return record_manager.load_top_records(
-		maze_registry.get_current_id(), current_game_mode
+
+	return (
+		record_manager.load_top_records(
+			maze_registry.get_current_id(),
+			current_game_mode
+		)
 	)
 
 
@@ -596,7 +865,8 @@ func get_message() -> String:
 
 func get_is_finished() -> bool:
 	return state_manager.is_finished
-	
+
+
 func validate_custom_maze(
 	file_name: String
 ) -> Dictionary:
@@ -613,14 +883,18 @@ func generate_maze() -> Dictionary:
 
 
 func get_custom_maze_folder() -> String:
+
 	return (
 		maze_creation_manager.get_custom_folder_path()
 	)
 
 
 func get_route_analysis() -> Dictionary:
-	return route_analysis_manager.analyze(
-		self
+
+	return (
+		route_analysis_manager.analyze(
+			self
+		)
 	)
 
 
@@ -628,46 +902,83 @@ func get_route_analysis_text(
 	completed: bool
 ) -> String:
 
-	return route_analysis_manager.build_result_text(
-		self,
-		completed
+	return (
+		route_analysis_manager.build_result_text(
+			self,
+			completed
+		)
 	)
 
 
 func is_stage_mode() -> bool:
 
 	return (
-		ModeRules.has_feature(current_game_mode, "stage")
+		ModeRules.has_feature(
+			current_game_mode,
+			"stage"
+		)
 	)
 
 
 func get_stage_number() -> int:
-
-	return (
-		stage_mode_manager.get_stage_number()
-	)
+	return stage_mode_manager.get_stage_number()
 
 
 func get_total_stages() -> int:
-
-	return (
-		stage_mode_manager.get_total_stages()
-	)
+	return stage_mode_manager.get_total_stages()
 
 
 func get_stage_id() -> String:
-
-	return (
-		stage_mode_manager.get_current_stage_id()
-	)
+	return stage_mode_manager.get_current_stage_id()
 
 
 func get_stage_sequence_text() -> String:
+	return stage_mode_manager.get_stage_sequence_text()
 
-	return (
-		stage_mode_manager.get_stage_sequence_text()
-	)
 
+# =========================
+# AI 대전 정보
+# =========================
+
+func is_race_mode() -> bool:
+	return race_manager.is_mode_enabled()
+
+
+func is_race_running() -> bool:
+	return race_manager.is_running()
+
+
+func get_ai_start_position() -> Vector2i:
+	return race_manager.get_ai_start_position()
+
+
+func get_ai_position() -> Vector2i:
+	return race_manager.get_ai_position()
+
+
+func get_ai_move_count() -> int:
+	return race_manager.get_ai_move_count()
+
+
+func get_ai_key_count() -> int:
+	return race_manager.get_ai_key_count()
+
+
+func get_player_race_trail() -> Array[Vector2i]:
+	return race_manager.get_player_trail()
+
+
+func get_ai_trail() -> Array[Vector2i]:
+	return race_manager.get_ai_trail()
+
+
+func get_race_result_title() -> String:
+	return race_manager.get_result_title()
+
+
+# =========================
+# 일시정지 / 재개
+# =========================
 
 func pause_game() -> void:
 	stress_manager.pause_session()
@@ -676,11 +987,32 @@ func pause_game() -> void:
 
 
 func resume_game() -> bool:
-	if not stress_manager.active or state_manager.is_finished:
+
+	if (
+		not stress_manager.active
+		or state_manager.is_finished
+	):
 		return false
+
+
 	if session_maze_id != "":
-		maze_registry.select_maze(session_maze_id)
+		maze_registry.select_maze(
+			session_maze_id
+		)
+
+
 	timer_manager.timer.paused = false
+
 	stress_manager.resume_session()
+
 	state_changed.emit()
+
 	return true
+
+
+func get_player_race_distance() -> int:
+	return race_manager.get_player_initial_distance()
+
+
+func get_ai_race_distance() -> int:
+	return race_manager.get_ai_initial_distance()

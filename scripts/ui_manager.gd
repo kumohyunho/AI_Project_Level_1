@@ -1141,7 +1141,7 @@ func _on_viewport_size_changed() -> void:
 	var hud_height: float = clamp(
 		required_hud_height,
 		140.0,
-		viewport_size.y * 0.45
+		viewport_size.y * 0.32
 	)
 
 

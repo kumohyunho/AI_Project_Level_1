@@ -1,0 +1,56 @@
+{
+  "generated_at": "2026-10-03T16:40:34.614917",
+  "based_on_repo": "kumohyunho/AI_Project_Level_1",
+  "based_on_commit": "8fdd420ea6ed780a7323a5501a6d21238814d34a",
+  "files": {
+    "trail_manager.gd": {
+      "balanced_delimiters": true,
+      "details": [],
+      "lines": 123
+    },
+    "race_pathfinder.gd": {
+      "balanced_delimiters": true,
+      "details": [],
+      "lines": 232
+    },
+    "race_manager.gd": {
+      "balanced_delimiters": true,
+      "details": [],
+      "lines": 909
+    },
+    "race_overlay_renderer.gd": {
+      "balanced_delimiters": true,
+      "details": [],
+      "lines": 378
+    },
+    "race_ui_manager.gd": {
+      "balanced_delimiters": true,
+      "details": [],
+      "lines": 267
+    },
+    "game_manager.gd": {
+      "balanced_delimiters": true,
+      "details": [],
+      "lines": 1010
+    },
+    "main.gd": {
+      "balanced_delimiters": true,
+      "details": [],
+      "lines": 1256
+    }
+  },
+  "integration_checks": {
+    "main_has_race_ui": true,
+    "main_has_race_start": true,
+    "main_race_result": true,
+    "game_has_race_manager": true,
+    "game_has_race_start": true,
+    "game_routes_moves_to_race": true,
+    "game_blocks_bfs_in_race": true,
+    "game_blocks_save_in_race": true,
+    "race_recalculates_bfs": true,
+    "race_handles_kdtr": true
+  },
+  "godot_engine_runtime_test": false,
+  "runtime_note": "Godot executable was not available in the generation environment."
+}
