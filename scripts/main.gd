@@ -24,6 +24,9 @@ var race_ui_manager = preload(
 
 var is_in_menu: bool = true
 var _generation_in_progress: bool = false
+var _race_setup_in_progress: bool = false
+var _race_button_states: Dictionary = {}
+var _race_input_was_editable: bool = true
 
 var records_popup: PopupPanel
 var maze_selection_popup: PopupPanel
@@ -167,6 +170,9 @@ func _ready() -> void:
 
 func show_menu() -> void:
 
+	if _race_setup_in_progress:
+		return
+
 	ui_manager.resume_button.disabled = (
 		not game_manager.stress_manager.active
 	)
@@ -196,6 +202,9 @@ func update_menu_info() -> void:
 
 
 func select_next_maze() -> void:
+
+	if _race_setup_in_progress:
+		return
 
 	game_manager.select_next_maze()
 
@@ -628,6 +637,9 @@ func exit_game() -> void:
 
 func start_game() -> void:
 
+	if _race_setup_in_progress:
+		return
+
 	if not game_manager.start_game(
 		ui_manager.selected_game_mode
 	):
@@ -651,27 +663,42 @@ func start_game() -> void:
 # =========================
 
 func start_race_game() -> void:
-
-	# AI 대전은 독립 모드로 운용한다.
-	ui_manager.set_selected_game_mode(
-		"normal"
-	)
-
-
-	if not game_manager.start_race_game():
-
-		ui_manager.set_menu_info(
-			game_manager.get_message()
-		)
-
+	if _race_setup_in_progress or _generation_in_progress:
 		return
-
-
+	_set_race_setup_busy(true)
+	ui_manager.set_menu_info("AI 대전을 준비하고 있습니다.")
+	# 결과 화면의 재시작에서도 준비 안내를 볼 수 있도록 메뉴를 표시한다.
+	ui_manager.show_menu()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var success: bool = await game_manager.start_race_game()
+	_set_race_setup_busy(false)
+	if not success:
+		is_in_menu = true
+		ui_manager.set_menu_info(game_manager.get_message())
+		return
+	ui_manager.set_selected_game_mode("normal")
 	is_in_menu = false
-
 	ui_manager.show_game()
-
 	update_game_display()
+
+
+func _set_race_setup_busy(busy: bool) -> void:
+	_race_setup_in_progress = busy
+	if busy:
+		_race_button_states.clear()
+		for node in find_children("*", "BaseButton", true, false):
+			var button := node as BaseButton
+			_race_button_states[button] = button.disabled
+			button.disabled = true
+		_race_input_was_editable = ui_manager.custom_file_input.editable
+		ui_manager.custom_file_input.editable = false
+	else:
+		for button in _race_button_states:
+			if is_instance_valid(button):
+				button.disabled = bool(_race_button_states[button])
+		_race_button_states.clear()
+		ui_manager.custom_file_input.editable = _race_input_was_editable
 
 
 # =========================
@@ -679,6 +706,9 @@ func start_race_game() -> void:
 # =========================
 
 func resume_game() -> void:
+
+	if _race_setup_in_progress:
+		return
 
 	if not game_manager.resume_game():
 		return
@@ -700,6 +730,9 @@ func resume_game() -> void:
 # =========================
 
 func continue_game() -> void:
+
+	if _race_setup_in_progress:
+		return
 
 	var success: bool = (
 		game_manager.continue_game()
@@ -733,6 +766,9 @@ func continue_game() -> void:
 
 func save_game() -> void:
 
+	if _race_setup_in_progress:
+		return
+
 	if game_manager.save_current_game():
 
 		show_menu()
@@ -751,7 +787,7 @@ func _input(
 	event: InputEvent
 ) -> void:
 
-	if is_in_menu:
+	if is_in_menu or _race_setup_in_progress:
 		return
 
 
@@ -776,6 +812,11 @@ func _input(
 
 			return
 
+
+		# AI 대전 대기: 이동 횟수와 경로를 늘리지 않고 AI에게 턴을 넘긴다.
+		if event.keycode == KEY_SPACE and game_manager.is_race_mode():
+			game_manager.race_manager.pass_player_turn(game_manager)
+			return
 
 		# BFS 자동 탐색
 		if event.keycode == KEY_B:
@@ -850,6 +891,12 @@ func _input(
 
 func update_game_display() -> void:
 
+	if _race_setup_in_progress:
+		# 준비 안내는 첫 줄만 표시하여 상세 팝업을 띄우지 않는다.
+		var message: String = game_manager.get_message()
+		ui_manager.set_menu_info(message.get_slice("\n", 0))
+		return
+
 	ui_manager.maze_renderer.set_stress_visuals(
 		game_manager.stress_manager.torches.positions
 	)
@@ -912,6 +959,9 @@ func update_game_display() -> void:
 
 func validate_custom_maze() -> void:
 
+	if _race_setup_in_progress:
+		return
+
 	var file_name: String = (
 		ui_manager.custom_file_input.text.strip_edges()
 	)
@@ -968,6 +1018,9 @@ func validate_custom_maze() -> void:
 # =========================
 
 func generate_maze() -> void:
+
+	if _race_setup_in_progress:
+		return
 
 	if _generation_in_progress:
 		return
@@ -1236,6 +1289,9 @@ func _record_panel_style(
 # =========================
 
 func show_maze_selection() -> void:
+
+	if _race_setup_in_progress:
+		return
 
 	if not is_instance_valid(
 		maze_selection_popup

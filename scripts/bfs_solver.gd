@@ -16,8 +16,19 @@ const DIRECTIONS: Array[Vector2i] = [
 func find_path(
 	maze_manager,
 	start_position: Vector2i,
-	start_key_count: int
+	start_key_count: int,
+	blocked_positions: Array = [],
+	reset_position: Vector2i = Vector2i(-1, -1)
 ) -> Array[Vector2i]:
+
+
+	var blocked_lookup: Dictionary = {}
+	for blocked_position: Vector2i in blocked_positions:
+		if blocked_position != start_position and blocked_position != maze_manager.exit_position:
+			blocked_lookup[blocked_position] = true
+	var reset_destination: Vector2i = reset_position
+	if reset_destination == Vector2i(-1, -1):
+		reset_destination = maze_manager.start_position
 
 
 	# =====================================================
@@ -148,6 +159,9 @@ func find_path(
 			)
 
 
+			if blocked_lookup.has(entered_position):
+				continue
+
 			if not maze_manager.is_walkable(
 				entered_position
 			):
@@ -275,8 +289,13 @@ func find_path(
 			if cell == "R":
 
 				destination = (
-					maze_manager.start_position
+					reset_destination
 				)
+
+
+				# R은 진입 칸뿐 아니라 복귀 칸도 비어 있어야 한다.
+				if blocked_lookup.has(destination) or not maze_manager.is_walkable(destination):
+					continue
 
 
 			# =============================================

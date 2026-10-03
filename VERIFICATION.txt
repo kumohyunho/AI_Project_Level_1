@@ -1,0 +1,30 @@
+﻿검증 결과
+
+엔진: Godot 4.5.stable.official.876b29033, Linux headless
+기준 프로젝트 project.godot에는 4.7이 명시되어 있습니다.
+프로젝트 설정과 .uid 파일을 패키지에 포함하거나 변경하지 않았습니다.
+사용자 Windows/Godot 4.7의 실제 렌더링 및 체감 성능은 별도 확인이 필요합니다.
+
+실제 스크립트/프로젝트 리소스를 사용한 검증:
+- test_race_review_fixes.gd: 43 checks, 0 failures
+- 기존 test_stability.gd: 37 checks, 0 failures
+- 기존 test_combined_modes.gd: 131 checks, 0 failures
+- 합계: 211 checks, 0 failures / 각 프로세스 종료 코드 0
+- 에디터 스크립트 로딩에서 Parse Error/Compile Error 없음.
+
+대전 회귀 테스트 범위:
+- 갇힌 플레이어의 대기와 AI 전진, 이동/경로 횟수 보존
+- 실제 Space 입력 연결 및 키 반복 거부
+- 일시정지/시간 초과 상태의 대기 거부
+- 플레이어 R 충돌 거부 및 이동 횟수 보존
+- BFS/AI 실행에서 R 복귀점 점유·상대 경로 벽 검사
+- 장애물 해소 후 정상 복귀
+- 공유 미로 불변성과 일반 BFS K/D 규칙
+- 잘못된 게임 시작·대전 시작·이어하기 검증 실패 시 기존 대전 유지
+- 실제 K/D/R 경로와 초기 캐시 일치, getter의 재탐색 제거
+- 준비 중 버튼과 입력 잠금, 이전 비활성 상태 복원
+- 준비 완료 후 60초 보장, 캐시 초기화
+- 22x22 미로 후보 평가에서 실제 프레임 양보 확인
+
+테스트는 화면 없는 실행으로 진행했으며 사용자 저장 데이터에 접근하지 않는
+별도의 XDG_DATA_HOME 환경을 사용했습니다.

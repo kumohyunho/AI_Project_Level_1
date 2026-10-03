@@ -78,7 +78,7 @@ func start_mode(
 
 
 	ai_start_position = (
-		_select_ai_start_position(
+		await _select_ai_start_position(
 			manager
 		)
 	)
@@ -96,36 +96,6 @@ func start_mode(
 		return false
 
 
-	# =====================================================
-	# 방해가 없는 시작 시점의 BFS 최단거리
-	# =====================================================
-
-	player_initial_distance = (
-		_calculate_initial_distance(
-			manager,
-			manager.maze_manager.start_position
-		)
-	)
-
-	ai_initial_distance = (
-		_calculate_initial_distance(
-			manager,
-			ai_start_position
-		)
-	)
-
-
-	print(
-		"플레이어 BFS 최단거리: ",
-		player_initial_distance
-	)
-
-	print(
-		"AI BFS 최단거리: ",
-		ai_initial_distance
-	)
-
-
 	mode_enabled = true
 	running = true
 
@@ -138,15 +108,12 @@ func start_mode(
 	ai_move_count = 0
 	ai_step_count = 0
 
-	player_initial_distance = -1
-	ai_initial_distance = -1
-
 	trail_manager.reset()
 
 
 	manager.state_manager.set_message(
 		"AI 대전 시작!"
-		+ "\n상대가 지나간 길은 통과할 수 없습니다."
+		+ "\n상대 경로는 통과 불가 · Space: 턴 넘기기"
 	)
 
 
@@ -175,7 +142,38 @@ func stop_mode() -> void:
 	ai_move_count = 0
 	ai_step_count = 0
 
+	player_initial_distance = -1
+	ai_initial_distance = -1
+
 	trail_manager.reset()
+
+
+# 대기 턴에는 위치·이동 횟수·경로 벽을 변경하지 않는다.
+func pass_player_turn(manager) -> bool:
+	if not _can_take_turn(manager):
+		return false
+	return _take_ai_turn(manager, "플레이어가 턴을 넘겼습니다.")
+
+
+func _can_take_turn(manager) -> bool:
+	return (
+		mode_enabled and running
+		and not manager.state_manager.is_finished
+		and manager.timer_manager.remaining_time > 0
+		and not manager.timer_manager.timer.paused
+	)
+
+
+func _player_reset_blocked(manager) -> bool:
+	var destination: Vector2i = manager.maze_manager.start_position
+	return (
+		destination == ai_position
+		or not manager.maze_manager.is_walkable(destination)
+		or trail_manager.is_blocked_for_player(
+			destination, manager.maze_manager.start_position,
+			manager.maze_manager.exit_position
+		)
+	)
 
 
 # =========================================================
@@ -187,16 +185,7 @@ func handle_player_turn(
 	direction: Vector2i
 ) -> bool:
 
-	if not mode_enabled:
-		return false
-
-	if not running:
-		return false
-
-	if manager.state_manager.is_finished:
-		return false
-
-	if manager.timer_manager.remaining_time <= 0:
+	if not _can_take_turn(manager):
 		return false
 
 	if (
@@ -244,6 +233,13 @@ func handle_player_turn(
 
 		manager.state_changed.emit()
 
+		return false
+
+
+	# 복귀할 수 없는 R은 진입 전에 거부하여 이동 횟수도 증가시키지 않는다.
+	if manager.maze_manager.get_cell(entered_position) == "R" and _player_reset_blocked(manager):
+		manager.state_manager.set_message("R 복귀 위치가 막혀 있습니다. Space로 턴을 넘길 수 있습니다.")
+		manager.state_changed.emit()
 		return false
 
 
@@ -323,8 +319,7 @@ func handle_player_turn(
 		return true
 
 
-	# 플레이어가 정상적으로 한 칸 이동했을 때만
-	# AI가 한 턴 행동한다.
+	# 이동 성공 후 AI가 한 턴 행동한다. Space 대기도 같은 AI 턴을 사용한다.
 	return _take_ai_turn(
 		manager,
 		player_event_message
@@ -372,13 +367,7 @@ func _take_ai_turn(
 	)
 
 
-	# =====================================================
-	# 현재 K/D 상태 때문에 당장 갈 길이 없는 경우
-	#
-	# 상대 경로가 물리적으로 완전히 막은 것이면 패배,
-	# 그렇지 않으면 AI가 이번 턴만 대기한다.
-	# =====================================================
-
+	# 경로가 없으면 AI는 대기한다. 양쪽 모두 진행할 수 없으면 기존 시간 초과 규칙을 따른다.
 	if path.is_empty():
 
 		_set_turn_messages(
@@ -437,6 +426,16 @@ func _take_ai_turn(
 		return true
 
 
+	# BFS 결과를 실행하기 직전에도 R 목적지를 확인한다.
+	if cell == "R" and (
+		blocked_for_ai.has(ai_start_position)
+		or not manager.maze_manager.is_walkable(ai_start_position)
+	):
+		_set_turn_messages(manager, player_event_message, "AI의 R 복귀 위치가 막혀 대기합니다.")
+		manager.state_changed.emit()
+		return true
+
+
 	ai_position = entered_position
 
 	ai_move_count += 1
@@ -487,49 +486,13 @@ func _take_ai_turn(
 		return true
 
 
-	# =====================================================
-	# AI가 이동한 뒤 플레이어가 물리적으로 완전히 갇혔는지 검사
-	# =====================================================
-
-	var blocked_for_player: Array[Vector2i] = (
-		trail_manager.get_ai_trail()
-	)
-
-
-	if ai_position != manager.maze_manager.exit_position:
-
-		blocked_for_player.append(
-			ai_position
-		)
-
-
-	# AI의 현재 위치는 일시적 장애물이므로
-	# 차단 승리 판정에는 AI의 지나온 길만 사용한다.
-		_set_turn_messages(
-		manager,
-		player_event_message,
-		ai_event_message
-	)
-
+	_set_turn_messages(manager, player_event_message, ai_event_message)
 	manager.state_changed.emit()
-
-	return true
-
-
-	_set_turn_messages(
-		manager,
-		player_event_message,
-		ai_event_message
-	)
-
-
-	manager.state_changed.emit()
-
 	return true
 
 
 # =========================================================
-# AI 특수 셀 처리
+# AI 셀 이벤트
 # =========================================================
 
 func _process_ai_cell(
@@ -707,9 +670,8 @@ func _select_ai_start_position(
 		)
 
 
-	var player_steps: int = (
-		player_path.size() - 1
-	)
+	var player_steps: int = player_path.size() - 1
+	player_initial_distance = player_steps
 
 
 	var player_path_lookup: Dictionary = {}
@@ -732,7 +694,12 @@ func _select_ai_start_position(
 	)
 
 	var best_any_score: int = 2147483647
+	var best_any_steps: int = -1
+	var best_off_steps: int = -1
 
+
+	var evaluated_candidates: int = 0
+	var frame_started_usec: int = Time.get_ticks_usec()
 
 	for y: int in range(
 		manager.maze_manager.maze.size()
@@ -780,6 +747,16 @@ func _select_ai_start_position(
 				continue
 
 
+			# 후보 평가가 8ms를 넘으면 다음 프레임으로 나눈다.
+			# 한 번의 BFS 자체는 동기 실행된다.
+			if is_inside_tree() and Time.get_ticks_usec() - frame_started_usec >= 8000:
+				await get_tree().process_frame
+				frame_started_usec = Time.get_ticks_usec()
+			evaluated_candidates += 1
+			if evaluated_candidates % 16 == 0:
+				manager.state_manager.set_message("AI 시작 위치 계산 중: %d개 후보 검사" % evaluated_candidates)
+				manager.state_changed.emit()
+
 			var candidate_path: Array[Vector2i] = (
 				race_pathfinder.find_path(
 					manager.maze_manager,
@@ -809,6 +786,7 @@ func _select_ai_start_position(
 			if score < best_any_score:
 				best_any_score = score
 				best_any = position
+				best_any_steps = candidate_steps
 
 
 			if (
@@ -820,15 +798,18 @@ func _select_ai_start_position(
 
 				best_off_score = score
 				best_off_path = position
+				best_off_steps = candidate_steps
 
 
 	if best_off_path != Vector2i(
 		-1,
 		-1
 	):
+		ai_initial_distance = best_off_steps
 		return best_off_path
 
 
+	ai_initial_distance = best_any_steps
 	return best_any
 
 
@@ -1068,185 +1049,6 @@ func _is_inside_maze(
 
 
 # =========================================================
-# 시작 시 순수 BFS 최단거리 계산
-#
-# 공정성 비교용이므로
-# # 만 벽으로 취급한다.
-#
-# K / D / T / R / S / E는
-# 모두 통과 가능한 칸으로 계산한다.
-# =========================================================
-
-func _calculate_initial_distance(
-	manager,
-	start_position: Vector2i
-) -> int:
-
-	var maze: Array = (
-		manager.maze_manager.maze
-	)
-
-	var exit_position: Vector2i = (
-		manager.maze_manager.exit_position
-	)
-
-
-	# =========================
-	# 기본 검사
-	# =========================
-
-	if maze.is_empty():
-		return -1
-
-
-	if not _is_inside_maze(
-		manager,
-		start_position
-	):
-		return -1
-
-
-	if not _is_inside_maze(
-		manager,
-		exit_position
-	):
-		return -1
-
-
-	# =========================
-	# BFS Queue
-	# =========================
-
-	var queue: Array[Dictionary] = [
-		{
-			"position": start_position,
-			"distance": 0
-		}
-	]
-
-
-	var head: int = 0
-
-
-	var visited: Dictionary = {}
-
-	visited[
-		_distance_position_key(
-			start_position
-		)
-	] = true
-
-
-	var directions: Array[Vector2i] = [
-		Vector2i.UP,
-		Vector2i.DOWN,
-		Vector2i.LEFT,
-		Vector2i.RIGHT
-	]
-
-
-	# =========================
-	# BFS
-	# =========================
-
-	while head < queue.size():
-
-		var state: Dictionary = (
-			queue[head]
-		)
-
-		head += 1
-
-
-		var current: Vector2i = (
-			state["position"]
-		)
-
-		var current_distance: int = int(
-			state["distance"]
-		)
-
-
-		# =========================
-		# 출구 도착
-		# =========================
-
-		if current == exit_position:
-			return current_distance
-
-
-		# =========================
-		# 상하좌우 탐색
-		# =========================
-
-		for direction: Vector2i in directions:
-
-			var next_position: Vector2i = (
-				current + direction
-			)
-
-
-			if not _is_inside_maze(
-				manager,
-				next_position
-			):
-				continue
-
-
-			var position_key: String = (
-				_distance_position_key(
-					next_position
-				)
-			)
-
-
-			if visited.has(
-				position_key
-			):
-				continue
-
-
-			var cell: String = str(
-				maze[
-					next_position.y
-				][
-					next_position.x
-				]
-			)
-
-
-			# 벽만 이동 불가
-			if cell == "#":
-				continue
-
-
-			visited[position_key] = true
-
-
-			queue.append(
-				{
-					"position":
-						next_position,
-
-					"distance":
-						current_distance + 1
-				}
-			)
-
-
-	return -1
-
-func _distance_position_key(
-	position: Vector2i
-) -> String:
-
-	return (
-		str(position.x)
-		+ ","
-		+ str(position.y)
-	)
-
-# =========================================================
 # 메시지
 # =========================================================
 
@@ -1328,29 +1130,10 @@ func get_ai_trail() -> Array[Vector2i]:
 	return trail_manager.get_ai_trail()
 
 
+# 시작 시 K/D/R 규칙으로 계산한 값이며, 이동 중에는 다시 계산하지 않는다.
 func get_player_initial_distance() -> int:
-
-	if game_manager == null:
-		return -1
-
-	return _calculate_initial_distance(
-		game_manager,
-		game_manager.maze_manager.start_position
-	)
+	return player_initial_distance
 
 
 func get_ai_initial_distance() -> int:
-
-	if game_manager == null:
-		return -1
-
-	if ai_start_position == Vector2i(
-		-1,
-		-1
-	):
-		return -1
-
-	return _calculate_initial_distance(
-		game_manager,
-		ai_start_position
-	)
+	return ai_initial_distance

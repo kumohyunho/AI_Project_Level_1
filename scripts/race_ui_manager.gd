@@ -15,7 +15,7 @@ const STATUS_MARKER: String = (
 
 
 const CONTROL_HINT: String = (
-	"\nAI 대전 : 상대가 지나간 길은 통과 불가"
+	"\nAI 대전 : 상대 경로 최대 5개 차단 · Space: 턴 넘기기"
 )
 
 
@@ -62,7 +62,7 @@ func _create_race_button(
 
 	race_button.tooltip_text = (
 		"AI와 한 턴씩 이동하며 경쟁합니다."
-		+ "\n상대가 지나간 길은 통과할 수 없습니다."
+		+ "\n상대 경로는 최대 5개 유지됩니다. S/E는 제외됩니다.\nSpace: 턴 넘기기"
 	)
 
 
@@ -264,7 +264,7 @@ func _append_status(
 
 	var status: String = (
 		STATUS_MARKER
-		+ "\n최단거리 : P "
+		+ "\n초기 최단거리 : P "
 		+ str(player_distance)
 		+ " / AI "
 		+ str(ai_distance)

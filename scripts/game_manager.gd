@@ -169,8 +169,6 @@ func start_game(
 	mode: String = "normal"
 ) -> bool:
 
-	# 일반 게임을 시작하면 AI 대전 상태는 종료한다.
-	race_manager.stop_mode()
 
 
 	var error: String = (
@@ -187,6 +185,9 @@ func start_game(
 		)
 
 		return false
+
+	# 검증에 실패하면 기존 대전과 일시정지 상태를 보존한다.
+	race_manager.stop_mode()
 
 
 	current_game_mode = (
@@ -264,7 +265,6 @@ func start_game(
 
 func start_race_game() -> bool:
 
-	race_manager.stop_mode()
 
 
 	var error: String = (
@@ -283,6 +283,9 @@ func start_race_game() -> bool:
 		state_changed.emit()
 
 		return false
+
+	# 검증에 실패하면 기존 대전과 일시정지 상태를 보존한다.
+	race_manager.stop_mode()
 
 
 	current_game_mode = "normal"
@@ -322,7 +325,9 @@ func start_race_game() -> bool:
 	)
 
 
-	if not race_manager.start_mode(
+	# 준비 시간에는 제한 시간이 흐르지 않도록 한다.
+	timer_manager.pause_timer()
+	if not await race_manager.start_mode(
 		self
 	):
 
@@ -333,6 +338,8 @@ func start_race_game() -> bool:
 
 		return false
 
+
+	timer_manager.start_timer(60)
 
 	state_changed.emit()
 
@@ -345,7 +352,6 @@ func start_race_game() -> bool:
 
 func continue_game() -> bool:
 
-	race_manager.stop_mode()
 
 
 	var error: String = (
@@ -361,6 +367,9 @@ func continue_game() -> bool:
 		)
 
 		return false
+
+	# 검증에 실패하면 기존 대전과 일시정지 상태를 보존한다.
+	race_manager.stop_mode()
 
 
 	auto_solver_manager.cancel_auto_solve()
