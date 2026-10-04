@@ -798,21 +798,6 @@ func select_next_maze() -> void:
 	maze_registry.select_next_maze()
 
 
-func change_maze(
-	maze_id: String
-) -> void:
-
-	if not maze_registry.select_maze(
-		maze_id
-	):
-		return
-
-
-	start_game(
-		"normal"
-	)
-
-
 func register_maze(
 	maze_id: String,
 	maze_path: String
@@ -860,26 +845,12 @@ func get_remaining_time() -> int:
 	return timer_manager.remaining_time
 
 
-func get_has_key() -> bool:
-	return key_door_manager.has_key
-
-
 func get_key_count() -> int:
 	return key_door_manager.key_count
 
 
 func get_current_best_record() -> int:
 	return best_record
-
-
-func get_best_record() -> int:
-
-	return (
-		record_manager.load_best_record(
-			maze_registry.get_current_id(),
-			current_game_mode
-		)
-	)
 
 
 func get_top_records() -> Array[int]:
@@ -922,15 +893,6 @@ func get_custom_maze_folder() -> String:
 	)
 
 
-func get_route_analysis() -> Dictionary:
-
-	return (
-		route_analysis_manager.analyze(
-			self
-		)
-	)
-
-
 func get_route_analysis_text(
 	completed: bool
 ) -> String:
@@ -961,10 +923,6 @@ func get_total_stages() -> int:
 	return stage_mode_manager.get_total_stages()
 
 
-func get_stage_id() -> String:
-	return stage_mode_manager.get_current_stage_id()
-
-
 func get_stage_sequence_text() -> String:
 	return stage_mode_manager.get_stage_sequence_text()
 
@@ -975,10 +933,6 @@ func get_stage_sequence_text() -> String:
 
 func is_race_mode() -> bool:
 	return race_manager.is_mode_enabled()
-
-
-func is_race_running() -> bool:
-	return race_manager.is_running()
 
 
 func get_ai_position() -> Vector2i:
