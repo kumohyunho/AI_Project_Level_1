@@ -210,17 +210,6 @@ func get_total_stages() -> int:
 	return stage_ids.size() if not stage_ids.is_empty() else STAGE_COUNT
 
 
-func get_current_stage_id() -> String:
-
-	if current_index < 0:
-		return ""
-
-	if current_index >= stage_ids.size():
-		return ""
-
-	return stage_ids[current_index]
-
-
 func get_stage_ids() -> Array[String]:
 	return stage_ids.duplicate()
 

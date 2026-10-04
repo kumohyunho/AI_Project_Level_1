@@ -853,16 +853,6 @@ func get_current_best_record() -> int:
 	return best_record
 
 
-func get_top_records() -> Array[int]:
-
-	return (
-		record_manager.load_top_records(
-			maze_registry.get_current_id(),
-			current_game_mode
-		)
-	)
-
-
 func get_message() -> String:
 	return state_manager.message
 
