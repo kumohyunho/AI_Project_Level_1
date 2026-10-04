@@ -259,83 +259,112 @@ func start_game(
 # =========================
 
 func start_race_game() -> bool:
-
-
-
-	var error: String = (
-		session_manager.check_new_game(
-			self,
-			"normal"
-		)
-	)
-
+	var error: String = session_manager.check_new_game(self, "normal")
 
 	if error != "":
-		state_manager.set_message(
-			error
-		)
-
+		state_manager.set_message(error)
 		state_changed.emit()
-
 		return false
 
-	# 검증에 실패하면 기존 대전과 일시정지 상태를 보존한다.
-	race_manager.stop_mode()
+	var next_maze_id: String = maze_registry.get_current_id()
+	var next_maze_path: String = maze_registry.get_current_path()
 
+	# 기존 미로와 분리된 임시 미로를 준비한다.
+	var prepared_maze = preload(
+		"res://scripts/maze_manager.gd"
+	).new()
 
-	current_game_mode = "normal"
+	if not prepared_maze.load_maze(next_maze_path):
+		prepared_maze.free()
+		state_manager.set_message("미로를 불러올 수 없습니다.")
+		state_changed.emit()
+		return false
 
+	var prepared_race = preload(
+		"res://scripts/race_manager.gd"
+	).new()
+
+	add_child(prepared_race)
+
+	# 배치는 임시 미로에서 계산하고 안내는 기존 UI에 표시한다.
+	var preparation_context: Dictionary = {
+		"maze_manager": prepared_maze,
+		"state_manager": state_manager,
+		"state_changed": state_changed,
+	}
+
+	var timer_was_paused: bool = timer_manager.timer.paused
+	var session_was_paused: bool = stress_manager.paused
+
+	timer_manager.pause_timer()
+	stress_manager.paused = true
+
+	var prepared: bool = await prepared_race.start_mode(
+		preparation_context
+	)
+
+	# 준비 실패 시 임시 객체만 정리하고 기존 대전을 보존한다.
+	if not prepared:
+		remove_child(prepared_race)
+		prepared_race.free()
+		prepared_maze.free()
+
+		timer_manager.timer.paused = timer_was_paused
+		stress_manager.paused = session_was_paused
+
+		state_changed.emit()
+		return false
+
+	# 준비가 성공한 경우에만 기존 게임을 새 대전으로 교체한다.
 	auto_solver_manager.cancel_auto_solve()
 	timer_manager.stop_timer()
-
 	stress_manager.stop_session()
 	stage_mode_manager.stop_run()
 
+	race_manager.stop_mode()
+
+	race_manager.mode_enabled = prepared_race.mode_enabled
+	race_manager.running = prepared_race.running
+	race_manager.ai_start_position = prepared_race.ai_start_position
+	race_manager.ai_position = prepared_race.ai_position
+	race_manager.player_initial_distance = (
+		prepared_race.player_initial_distance
+	)
+	race_manager.ai_initial_distance = (
+		prepared_race.ai_initial_distance
+	)
+
+	remove_child(prepared_race)
+	prepared_race.free()
+
+	# 준비된 미로를 사용하므로 파일을 다시 읽지 않는다.
+	maze_manager.maze = prepared_maze.maze
+	maze_manager.start_position = prepared_maze.start_position
+	maze_manager.exit_position = prepared_maze.exit_position
+
+	prepared_maze.free()
+
+	current_game_mode = "normal"
+	session_maze_id = next_maze_id
 	used_bfs = false
 
+	state_manager.reset()
+	key_door_manager.reset()
+	player_controller.reset(maze_manager.start_position)
 
-	var success: bool = (
-		session_manager.start_new_game(
-			self
-		)
+	best_record = record_manager.load_best_record(
+		next_maze_id,
+		current_game_mode
 	)
 
+	stress_manager.start_session(false)
 
-	if not success:
-
-		state_changed.emit()
-
-		return false
-
-
-	session_maze_id = (
-		maze_registry.get_current_id()
+	state_manager.set_message(
+		"AI 대전 시작!"
+		+ "\n상대 경로는 통과 불가 · Space: 턴 넘기기"
 	)
-
-
-	# 기존 pause / resume 구조를 그대로 사용할 수 있도록
-	# 스트레스 규칙만 끈 상태의 활성 세션으로 둔다.
-	stress_manager.start_session(
-		false
-	)
-
-
-	# 준비 시간에는 제한 시간이 흐르지 않도록 한다.
-	timer_manager.pause_timer()
-	if not await race_manager.start_mode(
-		self
-	):
-
-		stress_manager.stop_session()
-		timer_manager.stop_timer()
-
-		state_changed.emit()
-
-		return false
-
 
 	timer_manager.start_timer(60)
-
 	state_changed.emit()
 
 	return true
